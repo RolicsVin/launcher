@@ -2,3 +2,4 @@ PyQt6>=6.6
 requests>=2.31
 pywin32>=306
 blurwindow>=1.2
+PyQt6-Multimedia>=6.6
