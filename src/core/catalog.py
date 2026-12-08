@@ -12,6 +12,8 @@ class GameManifest:
     executable: str
     icon_url: str | None = None
     background_url: str | None = None
+    background_image_url: str | None = None
+    background_video_url: str | None = None
     background_type: str = "image"
     manifest_url: str | None = None
 
@@ -29,17 +31,53 @@ class GameManifest:
             raise ValueError("В манифесте игры обязательны поля id, name и archive_url")
         background = data.get("background")
         background_url = data.get("background_url")
-        background_type = data.get("background_type")
+        background_type = str(data.get("background_type") or "").lower()
+        background_image_url = data.get("background_image_url") or data.get("image_background_url")
+        background_video_url = data.get("background_video_url") or data.get("video_background_url")
+
+        def media_url(value):
+            if isinstance(value, dict):
+                return value.get("url")
+            return value if isinstance(value, str) else None
+
         if isinstance(background, dict):
             background_url = background.get("url") or background_url
-            background_type = background.get("type") or background_type
+            background_type = str(background.get("type") or background_type).lower()
+            background_image_url = (
+                media_url(background.get("image")) or background.get("image_url")
+                or background_image_url
+            )
+            background_video_url = (
+                media_url(background.get("video")) or background.get("video_url")
+                or background_video_url
+            )
         elif isinstance(background, str):
             background_url = background_url or background
-        background_type = str(background_type or "").lower()
-        if not background_type:
-            background_type = "video" if str(background_url or "").lower().split("?")[0].endswith((".mp4", ".webm", ".mkv")) else "image"
+
+        # Старый формат background_url/background_type остаётся совместимым.
+        if background_url:
+            inferred_type = background_type or (
+                "video" if str(background_url).lower().split("?")[0].endswith(
+                    (".mp4", ".webm", ".mkv")
+                ) else "image"
+            )
+            if inferred_type == "video":
+                background_video_url = background_video_url or background_url
+            else:
+                background_image_url = background_image_url or background_url
+
+        if background_image_url and not background_type:
+            background_type = "image"
+        elif background_video_url and not background_type:
+            background_type = "video"
+        elif not background_type:
+            background_type = "image"
         if background_type not in {"image", "video"}:
             raise ValueError(f"Неизвестный тип фона: {background_type}")
+        # background_url — совместимое поле для старого кода и кешей.
+        background_url = background_url or (
+            background_video_url if background_type == "video" else background_image_url
+        )
         icon = data.get("icon_url") or data.get("icon")
         if isinstance(icon, dict):
             icon = icon.get("url")
@@ -51,6 +89,8 @@ class GameManifest:
             executable=str(executable),
             icon_url=icon,
             background_url=background_url,
+            background_image_url=background_image_url,
+            background_video_url=background_video_url,
             background_type=background_type,
             manifest_url=data.get("manifest_url"),
         )
