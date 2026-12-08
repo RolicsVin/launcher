@@ -1,8 +1,8 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -18,6 +18,7 @@ from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
 from services.media_preload_worker import MediaPreloadWorker
 from services.archive_worker import ArchiveInstallWorker
+from services.integrity_worker import IntegrityCheckWorker
 from services.media_cache import MediaCache
 from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
 log = logging.getLogger("launcher")
@@ -49,6 +50,8 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
+        self.integrity_worker = None
+        self.integrity_progress = None
         self.catalog_games = []
         self.game_buttons = {}
         self.current_manifest = None
@@ -110,7 +113,12 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
-        self._state_buttons = (self.play_button, self.load_game)
+        options_x = ACTION_POS[0] + ACTION_SIZE[0] + 8
+        self.options_button = self._glass_button(
+            "⋮", (42, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
+            icon_size=24, handler=self.open_game_options)
+        self._create_game_options_menu()
+        self._state_buttons = (self.play_button, self.load_game, self.options_button)
         for button in self._state_buttons:
             button.hide()
 
@@ -370,6 +378,123 @@ class Launcher(DragMixin, QMainWindow):
             self.load_game.show()
         else:
             self.play_button.show()
+            self.options_button.show()
+
+    def _create_game_options_menu(self):
+        """Создаёт меню дополнительных действий для установленной игры."""
+        self.game_options_menu = QMenu(self)
+        self.game_options_menu.setStyleSheet("""
+            QMenu {
+                background-color: rgba(24, 26, 32, 245);
+                color: white;
+                border: 1px solid rgba(220, 225, 235, 90);
+                border-radius: 8px;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 9px 18px;
+                border-radius: 5px;
+            }
+            QMenu::item:selected {
+                background-color: rgba(255, 255, 255, 35);
+            }
+            QMenu::separator {
+                height: 1px;
+                background: rgba(255, 255, 255, 45);
+                margin: 5px 8px;
+            }
+        """)
+
+        shortcut_action = QAction("Создать ярлык на рабочем столе", self)
+        shortcut_action.triggered.connect(self.create_desktop_shortcut)
+        self.game_options_menu.addAction(shortcut_action)
+
+        integrity_action = QAction("Проверить целостность файлов игры", self)
+        integrity_action.triggered.connect(self.check_game_integrity)
+        self.game_options_menu.addAction(integrity_action)
+
+        self.game_options_menu.addSeparator()
+        delete_action = QAction("Удалить", self)
+        delete_action.setForeground(QColor("#ff5b5b"))
+        delete_action.triggered.connect(self.confirm_delete_game)
+        self.game_options_menu.addAction(delete_action)
+
+    def open_game_options(self):
+        if self.current_manifest is None:
+            return
+        menu_size = self.game_options_menu.sizeHint()
+        menu_pos = self.options_button.mapToGlobal(QPoint(0, 0))
+        self.game_options_menu.popup(menu_pos - QPoint(0, menu_size.height()))
+
+    def create_desktop_shortcut(self):
+        """Создаёт Windows-ярлык для исполняемого файла выбранной игры."""
+        if self.current_manifest is None:
+            return
+        executable = os.path.abspath(os.path.join(
+            self.state.game_path, self.current_manifest.executable))
+        if not os.path.isfile(executable):
+            QMessageBox.warning(self, "Ярлык не создан",
+                                "Исполняемый файл игры не найден.")
+            return
+        try:
+            import win32com.client
+            shell = win32com.client.Dispatch("WScript.Shell")
+            desktop = shell.SpecialFolders("Desktop")
+            shortcut_path = os.path.join(
+                desktop, f"{self.current_manifest.name}.lnk")
+            shortcut = shell.CreateShortCut(shortcut_path)
+            shortcut.Targetpath = executable
+            shortcut.WorkingDirectory = os.path.dirname(executable)
+            shortcut.IconLocation = executable
+            shortcut.save()
+        except Exception as error:
+            log.exception("Не удалось создать ярлык игры")
+            QMessageBox.critical(self, "Ошибка создания ярлыка", str(error))
+            return
+        QMessageBox.information(self, "Ярлык создан",
+                                "Ярлык игры добавлен на рабочий стол.")
+
+    def check_game_integrity(self):
+        """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
+        if self.current_manifest is None or self.integrity_worker is not None:
+            return
+        self.integrity_progress = QProgressDialog(
+            "Скачивание архива и проверка файлов игры…", None, 0, 100, self)
+        self.integrity_progress.setWindowTitle("Проверка целостности")
+        self.integrity_progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self.integrity_progress.setMinimumDuration(0)
+        self.integrity_progress.setValue(0)
+        self.integrity_progress.show()
+
+        self.integrity_worker = IntegrityCheckWorker(
+            self.current_manifest.archive_url, self.state.game_path, self)
+        self.integrity_worker.progress.connect(self.integrity_progress.setValue)
+        self.integrity_worker.completed.connect(self._on_integrity_check_done)
+        self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
+        self.integrity_worker.start()
+
+    def _on_integrity_check_done(self, success, message):
+        self.integrity_worker = None
+        if self.integrity_progress is not None:
+            self.integrity_progress.close()
+            self.integrity_progress.deleteLater()
+            self.integrity_progress = None
+        if success:
+            QMessageBox.information(self, "Проверка завершена", message)
+        else:
+            QMessageBox.warning(self, "Проблемы с файлами игры", message)
+
+    def confirm_delete_game(self):
+        if self.current_manifest is None:
+            return
+        answer = QMessageBox.question(
+            self, "Удаление игры",
+            f"Удалить игру «{self.current_manifest.name}» со всеми файлами?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.delete_game()
 
     def _download_catalog_game(self):
         if self.archive_worker is not None or not self.current_manifest:
@@ -482,8 +607,10 @@ class Launcher(DragMixin, QMainWindow):
         try:
             self.game_service.remove(self.state.game_path)
             log.info("Игра удалена")
+            self._update_catalog_buttons()
         except OSError as error:
             log.exception("Не удалось удалить игру: %s", error)
+            QMessageBox.critical(self, "Ошибка удаления", str(error))
 
     def save_settings(self):
         self.settings_repository.save({
@@ -592,6 +719,9 @@ class Launcher(DragMixin, QMainWindow):
             self._animate_window_opacity(0.0, close_after_fade)
             return
 
+        if self.integrity_worker is not None:
+            self.integrity_worker.requestInterruption()
+            self.integrity_worker.wait(3000)
         if self.archive_worker is not None:
             self.archive_worker.requestInterruption()
             self.archive_worker.wait(3000)
