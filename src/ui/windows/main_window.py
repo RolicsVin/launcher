@@ -16,6 +16,7 @@ from core import LauncherState
 from ui.widgets import DragMixin, GlassButton, SparksOverlay
 from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
+from services.media_preload_worker import MediaPreloadWorker
 from services.archive_worker import ArchiveInstallWorker
 from services.media_cache import MediaCache
 from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
@@ -41,6 +42,8 @@ class Launcher(DragMixin, QMainWindow):
 
         self.media_ready.connect(self._apply_game_media)
         self.catalog_worker = None
+        self.media_preload_worker = None
+        self.preloaded_media = {}
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
@@ -59,7 +62,6 @@ class Launcher(DragMixin, QMainWindow):
         self.load_settings()
         self.update_button()
         self._init_game_catalog()
-        self.show()
 
     # --- интерфейс ---
     def init_ui(self):
@@ -184,14 +186,25 @@ class Launcher(DragMixin, QMainWindow):
         """Загружает общий каталог и манифесты игр в фоновом потоке."""
         if not MASTER_MANIFEST_URL:
             log.info("Общий манифест не настроен: задайте MASTER_MANIFEST_URL в src/config.py")
+            self.show()
             return
         self.catalog_worker = CatalogWorker(MASTER_MANIFEST_URL, self)
         self.catalog_worker.loaded.connect(self._on_catalog_loaded)
-        self.catalog_worker.failed.connect(lambda error: log.error("Каталог игр: %s", error))
+        self.catalog_worker.failed.connect(self._on_catalog_failed)
         self.catalog_worker.start()
+
+    def _on_catalog_failed(self, error):
+        log.error("Каталог игр: %s", error)
+        self.show()
 
     def _on_catalog_loaded(self, games):
         self.catalog_games = games
+        self.media_preload_worker = MediaPreloadWorker(games, self.media_cache, self)
+        self.media_preload_worker.loaded.connect(self._on_media_preload_loaded)
+        self.media_preload_worker.start()
+
+    def _on_media_preload_loaded(self, media):
+        self.preloaded_media = media
         while self.game_switcher_layout.count():
             item = self.game_switcher_layout.takeAt(0)
             if item.widget():
@@ -221,17 +234,13 @@ class Launcher(DragMixin, QMainWindow):
             self.game_switcher_layout.addWidget(button)
         self.game_switcher_layout.addStretch(1)
 
-        # Загружаем иконки для всех игр, а не только для выбранной.
-        for entry, manifest in games:
-            if manifest.icon_url:
-                threading.Thread(
-                    target=self._load_game_icon,
-                    args=(manifest.id, manifest.name, manifest.icon_url),
-                    daemon=True,
-                ).start()
+        for _entry, manifest in games:
+            cached = self.preloaded_media.get(manifest.id, {})
+            self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type)
 
         if games:
             self._select_catalog_game(games[0], self.game_buttons.get(games[0][1].id))
+        self.show()
 
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
@@ -245,17 +254,8 @@ class Launcher(DragMixin, QMainWindow):
         self.state.remote_version = manifest.version
         self.update_button()
 
-        def media_task():
-            try:
-                background_path = self.media_cache.get(
-                    manifest.background_url, manifest.background_type
-                ) if manifest.background_url else None
-                self.media_ready.emit(
-                    manifest.id, "", background_path or "", manifest.background_type
-                )
-            except Exception as error:
-                log.warning("Не удалось загрузить фон игры %s: %s", manifest.name, error)
-        threading.Thread(target=media_task, daemon=True).start()
+        cached = self.preloaded_media.get(manifest.id, {})
+        self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type)
 
     def _load_game_icon(self, game_id, game_name, icon_url):
         """Скачивает иконку игры независимо от того, выбрана ли она сейчас."""
@@ -518,4 +518,7 @@ class Launcher(DragMixin, QMainWindow):
         if self.catalog_worker is not None:
             self.catalog_worker.requestInterruption()
             self.catalog_worker.wait(3000)
+        if self.media_preload_worker is not None:
+            self.media_preload_worker.requestInterruption()
+            self.media_preload_worker.wait(3000)
         super().closeEvent(event)
