@@ -13,10 +13,10 @@ py main.py
 
 ## Structure
 
-- `src/lake_launcher/config.py` — constants and resource paths.
+- `src/config.py` — constants and resource paths.
 - `core/` — framework-independent domain models, enums and application state. This layer does not depend on PyQt or infrastructure.
 - `infrastructure/` — Windows integration and Google Drive transport.
-- `services/` — installation inspection, game actions, settings persistence and background download worker. Services use Core types.
+- `services/` — game actions and settings persistence. Services use Core types.
 - `ui/widgets/` — reusable PyQt widgets.
 - `ui/windows/` — main and settings windows. UI reads and updates `LauncherState` from Core.
 - `app.py` — application bootstrap.
