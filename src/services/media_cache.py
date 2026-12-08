@@ -18,7 +18,7 @@ class MediaCache:
         self.cache_dir = cache_dir
         os.makedirs(cache_dir, exist_ok=True)
 
-    def get(self, share_url: str | None) -> str | None:
+    def get(self, share_url: str | None, expected_type: str | None = None) -> str | None:
         if not share_url:
             return None
         suffix = os.path.splitext(urlparse(share_url).path)[1].lower()
@@ -34,7 +34,7 @@ class MediaCache:
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
         if "text/html" in content_type:
             raise RuntimeError("Google Drive вернул HTML вместо медиафайла")
-        suffix = suffix or _CONTENT_SUFFIXES.get(content_type, ".media")
+        suffix = suffix or _CONTENT_SUFFIXES.get(content_type, ".mp4" if expected_type == "video" else ".png")
         path = os.path.join(self.cache_dir, key + suffix)
         if os.path.isfile(path) and os.path.getsize(path):
             response.close()
