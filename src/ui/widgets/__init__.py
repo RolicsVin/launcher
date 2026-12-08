@@ -1,7 +1,7 @@
 """Reusable PyQt widgets."""
 import math, random
 
-from lake_launcher.config import (
+from config import (
     GLASS_TINT,
     GLASS_BORDER,
     SPARK_ANGLE,
