@@ -9,7 +9,7 @@ from lake_launcher.infrastructure.windows import load_font, round_window_corners
 from lake_launcher.infrastructure.google_drive import fetch_remote_version
 from lake_launcher.services.download_worker import DownloadWorker
 from lake_launcher.services.launcher_services import InstallationService, GameService, SettingsRepository
-from lake_launcher.core import Game, LauncherState, InstallationStatus, DownloadStatus
+from lake_launcher.core import Game, LauncherState, InstallationStatus
 from lake_launcher.ui.widgets import DragMixin, GlassButton, SparksOverlay
 from lake_launcher.ui.windows.settings_window import SettingsWindow
 log = logging.getLogger("launcher")
