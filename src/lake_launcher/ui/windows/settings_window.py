@@ -39,7 +39,7 @@ class SettingsWindow(DragMixin, QWidget):
         select_btn.clicked.connect(self.select_path)
         path_row.addWidget(select_btn)
 
-        self.entry = QLineEdit(launcher.game_path)
+        self.entry = QLineEdit(launcher.state.game_path)
         self.entry.setFont(font)
         self.entry.setStyleSheet("font-size: 15px;")
         path_row.addWidget(self.entry)
@@ -50,7 +50,7 @@ class SettingsWindow(DragMixin, QWidget):
         self.close_on_play_check.setFont(font)
         self.close_on_play_check.setStyleSheet(
             "color: white; font-size: 15px;")
-        self.close_on_play_check.setChecked(launcher.close_on_play)
+        self.close_on_play_check.setChecked(launcher.state.close_on_play)
         layout.addWidget(self.close_on_play_check)
         layout.addSpacing(15)
 
@@ -87,8 +87,8 @@ class SettingsWindow(DragMixin, QWidget):
         launcher = self.launcher
         path = self.entry.text().strip()
         if path:    # путь применяется только по кнопке «Сохранить»
-            launcher.game_path = os.path.normpath(path)
-        launcher.close_on_play = self.close_on_play_check.isChecked()
+            launcher.state.game_path = os.path.normpath(path)
+        launcher.state.close_on_play = self.close_on_play_check.isChecked()
         self.close()
         launcher.save_settings()
         launcher.update_button()
