@@ -1,6 +1,6 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
-from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
 try:
@@ -25,6 +25,11 @@ log = logging.getLogger("launcher")
 class Launcher(DragMixin, QMainWindow):
     def __init__(self):
         super().__init__()
+        self._window_animation = None
+        self._has_shown = False
+        self._close_after_fade = False
+        self._minimize_after_fade = False
+        self.setWindowOpacity(0.0)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         # Если blur не виден, раскомментируйте строку ниже:
         # self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -167,7 +172,7 @@ class Launcher(DragMixin, QMainWindow):
         bold_font.setBold(True)
         for text, icon, x, handler in (
                 ("", "settings.png", 1270, self.open_settings),
-                ("-", None, 1330, self.showMinimized),
+                ("-", None, 1330, self.minimize_with_animation),
                 ("", "close.png", 1390, self.close)):
             self._glass_button(text, (50, 50), (x, 35), icon, 50,
                                bold_font, handler)
@@ -512,6 +517,52 @@ class Launcher(DragMixin, QMainWindow):
         self.settings_window.activateWindow()
 
     # --- события окна ---
+    def _animate_window_opacity(self, target, on_finished=None):
+        """Плавно меняет прозрачность всего окна."""
+        if self._window_animation is not None:
+            self._window_animation.stop()
+            self._window_animation.deleteLater()
+
+        animation = QPropertyAnimation(self, b"windowOpacity", self)
+        animation.setDuration(260)
+        animation.setStartValue(self.windowOpacity())
+        animation.setEndValue(target)
+        animation.setEasingCurve(
+            QEasingCurve.Type.OutCubic if target > self.windowOpacity()
+            else QEasingCurve.Type.InCubic
+        )
+        self._window_animation = animation
+
+        def finish():
+            if self._window_animation is animation:
+                self._window_animation = None
+            animation.deleteLater()
+            if on_finished is not None:
+                on_finished()
+
+        animation.finished.connect(finish)
+        animation.start()
+
+    def minimize_with_animation(self):
+        """Сначала скрывает окно, затем сворачивает его в панель задач."""
+        if self.isMinimized() or self._minimize_after_fade:
+            return
+        self._minimize_after_fade = True
+
+        def minimize():
+            self._minimize_after_fade = False
+            self.showMinimized()
+
+        self._animate_window_opacity(0.0, minimize)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # При восстановлении окно уже имеет нулевую прозрачность,
+            # оставленную анимацией сворачивания.
+            if not self.isMinimized() and self.isVisible():
+                self._animate_window_opacity(1.0)
+
     def paintEvent(self, event):
         # боковое меню
         painter = QPainter(self)
@@ -525,8 +576,21 @@ class Launcher(DragMixin, QMainWindow):
         super().showEvent(event)
         blur(int(self.winId()))
         round_window_corners(self)
+        if not self._has_shown:
+            self._has_shown = True
+            self._animate_window_opacity(1.0)
 
     def closeEvent(self, event):
+        if not self._close_after_fade:
+            event.ignore()
+
+            def close_after_fade():
+                self._close_after_fade = True
+                self.close()
+
+            self._animate_window_opacity(0.0, close_after_fade)
+            return
+
         if self.archive_worker is not None:
             self.archive_worker.requestInterruption()
             self.archive_worker.wait(3000)
