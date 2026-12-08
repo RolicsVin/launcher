@@ -63,12 +63,13 @@ class Launcher(DragMixin, QMainWindow):
     # --- интерфейс ---
     def init_ui(self):
         # фон и логотип
-        self._bg_pixmap = QPixmap(resource("bg1920x1080.png")).scaled(
-            CONTENT_W, CONTENT_H)
+        # Фон игры загружается из манифеста; локального фонового изображения нет.
+        self._bg_pixmap = QPixmap(CONTENT_W, CONTENT_H)
+        self._bg_pixmap.fill(Qt.GlobalColor.transparent)
         self._default_bg_pixmap = self._bg_pixmap.copy()
         self.main_icon = QLabel(self)
         self.main_icon.setGeometry(CONTENT_X, 25, CONTENT_W, CONTENT_H)
-        self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+        self.main_icon.clear()
         self.video_background = None
         self.video_player = None
         if QVideoWidget is not None:
@@ -261,7 +262,8 @@ class Launcher(DragMixin, QMainWindow):
             self.video_background.hide()
         self.main_icon.show()
         self._bg_pixmap = self._default_bg_pixmap.copy()
-        self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+        self.main_icon.clear()
+        self._refresh_glass_buttons_background()
 
     def _apply_game_media(self, game_id, icon_path, background_path, background_type):
         # Иконка относится к конкретной кнопке и должна обновляться даже для
@@ -318,6 +320,7 @@ class Launcher(DragMixin, QMainWindow):
                     CONTENT_W, CONTENT_H, Qt.AspectRatioMode.IgnoreAspectRatio,
                     Qt.TransformationMode.SmoothTransformation)
                 self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+                self._refresh_glass_buttons_background()
 
     def _update_catalog_buttons(self):
         manifest = self.current_manifest
@@ -404,6 +407,11 @@ class Launcher(DragMixin, QMainWindow):
                                            round(self._logo_offset.y()))
         if new_pos != self.logo.pos():
             self.logo.move(new_pos)
+
+    def _refresh_glass_buttons_background(self):
+        """Обновляет размытие стеклянных кнопок после смены фона игры."""
+        for button in self.findChildren(GlassButton):
+            button.set_background(self._bg_pixmap, self.main_icon.pos())
 
     def _glass_button(self, text, size, pos, icon=None, icon_size=35,
                       font=None, handler=None) -> GlassButton:
