@@ -111,9 +111,8 @@ class Launcher(DragMixin, QMainWindow):
                 log.warning("Не удалось прочитать логотип игры: %s", logo_path)
         else:
             log.warning("game_logo.png не найден; основной логотип скрыт")
-        self.logo.move(370, 0)
-        self._logo_base = self.logo.pos()
         self.logo.setGeometry(CONTENT_X + 170, 0, 836, 836)
+        self._logo_base = self.logo.pos()
 
         # искры поверх фона и лого, под кнопками
         # Закоментированны, но не удалять!!! Они нужны!!!
