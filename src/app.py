@@ -10,7 +10,7 @@ def main():
     if sys.platform == "win32":
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
     app = QApplication(sys.argv)
-    app.setWindowIcon(QIcon(resource("icons", "app.ico")))
+    app.setWindowIcon(QIcon(resource("assets", "icons", "app.ico")))
     window = Launcher()
     return app.exec()
 
