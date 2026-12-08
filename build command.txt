@@ -1,0 +1,1 @@
+pyinstaller --noconfirm --clean --windowed --onefile --name Launcher --icon="images/app.ico" --add-data "images;images" --paths "src" main.py
