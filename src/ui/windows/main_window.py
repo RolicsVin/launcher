@@ -171,7 +171,7 @@ class Launcher(DragMixin, QMainWindow):
 
         # Игры из общего манифеста отображаются в чёрной левой панели.
         self.game_switcher = QWidget(self)
-        self.game_switcher.setGeometry(38, 42, 98, 700)
+        self.game_switcher.setGeometry(34, 42, 76, 700)
         self.game_switcher.setStyleSheet("background: transparent;")
         self.game_switcher_layout = QVBoxLayout(self.game_switcher)
         self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
@@ -228,7 +228,7 @@ class Launcher(DragMixin, QMainWindow):
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
                     self._select_catalog_game(item, target))
-            self.game_switcher_layout.addWidget(button)
+            self.game_switcher_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.game_switcher_layout.addStretch(1)
 
         for _entry, manifest in self.catalog_games:
@@ -491,7 +491,7 @@ class Launcher(DragMixin, QMainWindow):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setBrush(QColor(0, 0, 0))
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(QRectF(25, 25, 124, 750), 16, 16)
+        painter.drawRoundedRect(QRectF(25, 25, 94, 750), 16, 16)
         painter.end()
 
     def showEvent(self, event):
