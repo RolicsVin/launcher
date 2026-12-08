@@ -1,8 +1,8 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QBrush, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -415,10 +415,25 @@ class Launcher(DragMixin, QMainWindow):
         self.game_options_menu.addAction(integrity_action)
 
         self.game_options_menu.addSeparator()
-        delete_action = QAction("Удалить", self)
-        delete_action.setForeground(QBrush(QColor("#ff5b5b")))
-        delete_action.triggered.connect(self.confirm_delete_game)
-        self.game_options_menu.addAction(delete_action)
+        delete_widget_action = QWidgetAction(self.game_options_menu)
+        delete_button = QPushButton("Удалить", self.game_options_menu)
+        delete_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        delete_button.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                color: #ff5b5b;
+                border: none;
+                text-align: left;
+                padding: 9px 18px;
+            }
+            QPushButton:hover {
+                background-color: rgba(255, 91, 91, 35);
+            }
+        """)
+        delete_button.clicked.connect(self.game_options_menu.hide)
+        delete_button.clicked.connect(self.confirm_delete_game)
+        delete_widget_action.setDefaultWidget(delete_button)
+        self.game_options_menu.addAction(delete_widget_action)
 
     def open_game_options(self):
         if self.current_manifest is None:
