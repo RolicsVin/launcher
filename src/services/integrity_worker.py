@@ -48,8 +48,11 @@ class IntegrityCheckWorker(QThread):
                     for index, item in enumerate(files):
                         if self.isInterruptionRequested():
                             return
-                        parts = PurePosixPath(item.filename.replace("\\", "/")).parts
-                        if not parts or any(part in ("..", "") for part in parts):
+                        archive_path = PurePosixPath(item.filename.replace("\\", "/"))
+                        parts = archive_path.parts
+                        if (not parts or archive_path.is_absolute()
+                                or any(part in ("..", "") for part in parts)
+                                or ":" in parts[0]):
                             raise RuntimeError("Архив содержит небезопасный путь")
                         relative_parts = parts[1:] if strip_root else parts
                         if not relative_parts:
