@@ -91,13 +91,13 @@ class Launcher(DragMixin, QMainWindow):
             button.hide()
 
         # ссылки на соцсети
-        for icon, link, y in (("tg.webp", TG_LINK, 50),
-                              ("vk.webp", VK_LINK, 175)):
+        for icon, link, y in (("tg.webp", TG_LINK, 290),
+                              ("vk.webp", VK_LINK, 415)):
             button = QPushButton(self)
             button.resize(100, 100)
             button.setIcon(QIcon(resource(icon)))
             button.setIconSize(QSize(70, 70))
-            button.move(50, y)
+            button.move(WINDOW_W - 125, y)
             button.setStyleSheet(FLAT_BUTTON_STYLE)
             button.clicked.connect(lambda _=False, url=link: open_link(url))
 
