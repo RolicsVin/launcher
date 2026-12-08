@@ -10,7 +10,7 @@ except ImportError:
     QAudioOutput = QMediaPlayer = QVideoWidget = None
 from BlurWindow.blurWindow import blur
 from config import *
-from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
+from infrastructure.windows import round_window_corners, rounded_pixmap, open_link
 from services.launcher_services import GameService, SettingsRepository
 from core import LauncherState
 from ui.widgets import DragMixin, GlassButton, GameSwitchButton, SparksOverlay
@@ -41,7 +41,7 @@ class Launcher(DragMixin, QMainWindow):
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
         self.settings_window = None
-        self.ui_font = load_font(resource("assets", "fonts", "Constantine.ttf"), 15)
+        self.ui_font = QFont("Arial", 15)
 
         self.catalog_worker = None
         self.media_preload_worker = None
@@ -104,15 +104,12 @@ class Launcher(DragMixin, QMainWindow):
         # self.sparks.setGeometry(self.main_icon.geometry())
 
         # Кнопки действий для выбранной игры.
-        # Уменьшаем шрифт у всех состояний этих кнопок в 1,5 раза.
-        action_font = QFont(self.ui_font)
-        action_font.setPointSizeF(self.ui_font.pointSizeF() / 1.5)
         self.play_button = self._glass_button(
             "Играть", ACTION_SIZE, ACTION_POS,
-            font=action_font, handler=self.play_game)
+            handler=self.play_game)
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
-            font=action_font, handler=self.download_game)
+            handler=self.download_game)
         self._state_buttons = (self.play_button, self.load_game)
         for button in self._state_buttons:
             button.hide()
