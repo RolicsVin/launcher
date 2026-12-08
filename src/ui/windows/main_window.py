@@ -301,6 +301,8 @@ class Launcher(DragMixin, QMainWindow):
             self.video_player.stop()
             self.video_background.hide()
         self.main_icon.show()
+        # Фоновый QLabel не должен перекрывать кнопки после повторного show().
+        self.main_icon.lower()
         self._bg_pixmap = self._default_bg_pixmap.copy()
         self.main_icon.clear()
         self._refresh_glass_buttons_background()
@@ -347,6 +349,8 @@ class Launcher(DragMixin, QMainWindow):
             else:
                 self.main_icon.hide()
                 self.video_background.show()
+                # Видео — фон, поэтому всегда оставляем его под интерфейсом.
+                self.video_background.lower()
                 self.video_player.setSource(QUrl.fromLocalFile(background_path))
                 self.video_player.play()
         elif background_path and background_type == "image" and os.path.isfile(background_path):
@@ -354,6 +358,9 @@ class Launcher(DragMixin, QMainWindow):
                 self.video_player.stop()
                 self.video_background.hide()
             self.main_icon.show()
+            # Повторный show() поднимает QLabel в стеке дочерних виджетов.
+            # Опускаем его, чтобы фон не закрывал GlassButton.
+            self.main_icon.lower()
             pixmap = QPixmap(background_path)
             if not pixmap.isNull():
                 self._bg_pixmap = pixmap.scaled(
@@ -382,13 +389,19 @@ class Launcher(DragMixin, QMainWindow):
             self.load_game.show()
         else:
             self.options_button.show()
-            self.options_button.raise_()
             if installed_version != manifest.version:
                 self.load_game.setText("Обновить")
                 self.load_game.setEnabled(True)
                 self.load_game.show()
             else:
                 self.play_button.show()
+
+            # Поднимаем кнопки действий поверх фоновых виджетов.
+            self.options_button.raise_()
+            if self.load_game.isVisible():
+                self.load_game.raise_()
+            if self.play_button.isVisible():
+                self.play_button.raise_()
 
     def _create_game_options_menu(self):
         """Создаёт меню дополнительных действий для установленной игры."""
