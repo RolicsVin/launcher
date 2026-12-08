@@ -8,8 +8,8 @@ if exist "venv\Scripts\python.exe" (
     set "PYTHON=python"
 )
 
-echo Installing build dependencies...
-"%PYTHON%" -m pip install --upgrade pyinstaller
+echo Installing project and build dependencies...
+"%PYTHON%" -m pip install -r requirements.txt
 if errorlevel 1 goto :error
 
 echo.
