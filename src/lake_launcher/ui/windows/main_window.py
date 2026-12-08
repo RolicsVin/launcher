@@ -8,7 +8,8 @@ from lake_launcher.config import *
 from lake_launcher.infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
 from lake_launcher.infrastructure.google_drive import fetch_remote_version
 from lake_launcher.services.download_worker import DownloadWorker
-from lake_launcher.services.launcher_services import InstallationService, InstallationStatus, GameService, SettingsRepository
+from lake_launcher.services.launcher_services import InstallationService, GameService, SettingsRepository
+from lake_launcher.core import Game, LauncherState, InstallationStatus, DownloadStatus
 from lake_launcher.ui.widgets import DragMixin, GlassButton, SparksOverlay
 from lake_launcher.ui.windows.settings_window import SettingsWindow
 log = logging.getLogger("launcher")
@@ -26,13 +27,12 @@ class Launcher(DragMixin, QMainWindow):
             "Launcher { background-color: transparent; border: none; }")
         self.resize(WINDOW_W, WINDOW_H)
 
-        self.game_path = DEFAULT_GAME_PATH
+        self.game = Game("Lake of Souls", EXE_FILE_NAME, PCK_FILE_NAME)
+        self.state = LauncherState(game_path=DEFAULT_GAME_PATH)
         self.installation_service = InstallationService()
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
-        self.close_on_play = False
         self.download_worker = None
-        self.local_version = None
         self.settings_window = None
         self.ui_font = load_font(resource("Constantine.ttf"), 15)
 
@@ -153,8 +153,10 @@ class Launcher(DragMixin, QMainWindow):
             button.hide()
 
         info = self.installation_service.inspect(
-            self.game_path, EXE_FILE_NAME, PCK_FILE_NAME
+            self.state.game_path, self.game.executable_name, self.game.package_name
         )
+        self.state.installation_status = info.status
+        self.state.local_version = info.version
         if info.status is InstallationStatus.NOT_INSTALLED:
             self.load_game.show()
             return
@@ -162,7 +164,6 @@ class Launcher(DragMixin, QMainWindow):
             self.tool_button.show()
             return
 
-        self.local_version = info.version
         self.play_button.show()
         self._check_remote_version()
 
@@ -178,22 +179,23 @@ class Launcher(DragMixin, QMainWindow):
 
     def _on_remote_version(self, remote_version: str):
         log.info("Версии: %s (локальная), %s (на сервере)",
-                 self.local_version, remote_version)
+                 self.state.local_version, remote_version)
+        self.state.remote_version = remote_version
         # пока идёт скачивание или состояние сменилось, кнопку не трогаем
-        if (remote_version != self.local_version
+        if (self.state.update_available
                 and self.download_worker is None
                 and not self.play_button.isHidden()):
             self.mini_update_button.show()
 
     # --- действия ---
     def play_game(self):
-        executable = os.path.join(self.game_path, EXE_FILE_NAME)
+        executable = os.path.join(self.state.game_path, self.game.executable_name)
         try:
             self.game_service.launch(executable)
         except OSError as error:
             log.error("Не удалось запустить игру: %s", error)
             return
-        if self.close_on_play:
+        if self.state.close_on_play:
             self.close()
 
     def download_game(self):
@@ -201,6 +203,7 @@ class Launcher(DragMixin, QMainWindow):
         if self.download_worker is not None:
             return
 
+        self.state.begin_download()
         for button in self._state_buttons:
             button.hide()
         self.load_game.setEnabled(False)
@@ -208,22 +211,27 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game.show()
 
         worker = DownloadWorker(
-            self.game_path,
-            [(EXE_URL, EXE_FILE_NAME), (PCK_URL, PCK_FILE_NAME)],
+            self.state.game_path,
+            [(EXE_URL, self.game.executable_name), (PCK_URL, self.game.package_name)],
             parent=self)    # parent держит поток живым до завершения
-        worker.progress.connect(
-            lambda percent: self.load_game.setText(f"Скачиваем {percent}%"))
+        worker.progress.connect(self._on_download_progress)
         worker.done.connect(self._on_download_done)
         worker.failed.connect(self._on_download_failed)
         worker.finished.connect(worker.deleteLater)
         self.download_worker = worker
         worker.start()
 
+    def _on_download_progress(self, percent: int):
+        self.state.set_download_progress(percent)
+        self.load_game.setText(f"Скачиваем {percent}%")
+
     def _on_download_done(self):
+        self.state.finish_download()
         log.info("Установка завершена")
         self._finish_download()
 
     def _on_download_failed(self, message: str):
+        self.state.fail_download(message)
         log.error("Ошибка скачивания: %s", message)
         self._finish_download()
 
@@ -235,15 +243,15 @@ class Launcher(DragMixin, QMainWindow):
 
     def delete_game(self):
         try:
-            self.game_service.remove(self.game_path)
+            self.game_service.remove(self.state.game_path)
             log.info("Игра удалена")
         except OSError as error:
             log.exception("Не удалось удалить игру: %s", error)
 
     def save_settings(self):
         self.settings_repository.save({
-            "game_path": self.game_path,
-            "close_on_play": self.close_on_play,
+            "game_path": self.state.game_path,
+            "close_on_play": self.state.close_on_play,
         })
 
     def load_settings(self):
@@ -253,16 +261,16 @@ class Launcher(DragMixin, QMainWindow):
             log.info("Настройки по умолчанию (%s)", error)
             self.save_settings()
             return
-        self.game_path = data.get("game_path", self.game_path)
-        self.close_on_play = bool(data.get("close_on_play", False))
+        self.state.game_path = data.get("game_path", self.state.game_path)
+        self.state.close_on_play = bool(data.get("close_on_play", False))
 
     def open_settings(self):
         if self.settings_window is None:
             self.settings_window = SettingsWindow(self)
 
         # синхронизируем виджеты с актуальными настройками
-        self.settings_window.close_on_play_check.setChecked(self.close_on_play)
-        self.settings_window.entry.setText(self.game_path)
+        self.settings_window.close_on_play_check.setChecked(self.state.close_on_play)
+        self.settings_window.entry.setText(self.state.game_path)
 
         # центрируем относительно лаунчера
         center = self.geometry().center()
