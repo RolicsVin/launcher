@@ -170,9 +170,27 @@ class Launcher(DragMixin, QMainWindow):
             self._glass_button(text, (50, 50), (x, 35), icon, 50,
                                bold_font, handler)
 
+        # Логотип в верхней части чёрной левой панели.
+        sidebar_logo_pixmap = QPixmap(
+            resource("assets", "images", "logo.png")
+        )
+        if not sidebar_logo_pixmap.isNull():
+            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
+                64, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            self.sidebar_logo = QLabel(self)
+            self.sidebar_logo.setGeometry(
+                45, 39, 64, 64
+            )
+            self.sidebar_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.sidebar_logo.setPixmap(sidebar_logo_pixmap)
+        else:
+            log.warning("Не удалось загрузить логотип: assets/images/logo.png")
+
         # Игры из общего манифеста отображаются в чёрной левой панели.
         self.game_switcher = QWidget(self)
-        self.game_switcher.setGeometry(34, 42, 86, 700)
+        self.game_switcher.setGeometry(34, 116, 86, 626)
         self.game_switcher.setStyleSheet("background: transparent;")
         self.game_switcher_layout = QVBoxLayout(self.game_switcher)
         self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
