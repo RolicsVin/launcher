@@ -26,6 +26,8 @@ class CatalogWorker(QThread):
         try:
             with open(self.cache_path, encoding="utf-8") as stream:
                 payload = json.load(stream)
+            if not isinstance(payload, dict):
+                return []
             games = []
             for item in payload.get("games", []):
                 entry = GameEntry.from_dict(item["entry"])
