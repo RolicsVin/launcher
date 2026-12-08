@@ -92,16 +92,28 @@ class Launcher(DragMixin, QMainWindow):
             self.video_player.setVideoOutput(self.video_background)
             self.video_audio.setVolume(0.0)
 
-        logo_pixmap = QPixmap(resource("game_logo.png")).scaled(
-            836, 836, Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation)
+        # game_logo.png пользователь добавляет в корень проекта;
+        # второй путь поддерживает размещение внутри assets/images.
+        logo_candidates = (
+            resource("game_logo.png"),
+            resource("assets", "images", "game_logo.png"),
+        )
+        logo_path = next((path for path in logo_candidates if os.path.isfile(path)), None)
         self.logo = QLabel(self)
+        if logo_path:
+            logo_pixmap = QPixmap(logo_path)
+            if not logo_pixmap.isNull():
+                logo_pixmap = logo_pixmap.scaled(
+                    836, 836, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self.logo.setPixmap(rounded_pixmap(logo_pixmap, 16))
+            else:
+                log.warning("Не удалось прочитать логотип игры: %s", logo_path)
+        else:
+            log.warning("game_logo.png не найден; основной логотип скрыт")
         self.logo.move(370, 0)
-        self.logo.setPixmap(rounded_pixmap(logo_pixmap, 16))
         self._logo_base = self.logo.pos()
-        self.logo.setGeometry(CONTENT_X + 170, 0,
-                              logo_pixmap.width(), logo_pixmap.height())
-        self.logo.setPixmap(rounded_pixmap(logo_pixmap, 16))
+        self.logo.setGeometry(CONTENT_X + 170, 0, 836, 836)
 
         # искры поверх фона и лого, под кнопками
         # Закоментированны, но не удалять!!! Они нужны!!!
