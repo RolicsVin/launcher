@@ -90,16 +90,57 @@ class Launcher(DragMixin, QMainWindow):
         for button in self._state_buttons:
             button.hide()
 
-        # ссылки на соцсети
-        for icon, link, y in (("tg.webp", TG_LINK, 50),
-                              ("vk.webp", VK_LINK, 175)):
-            button = QPushButton(self)
-            button.resize(100, 100)
+        # Панель социальных сетей.
+        # Чтобы добавить новую сеть, достаточно добавить запись в social_links.
+        social_links = (
+            ("Telegram", "tg.webp", TG_LINK),
+            ("VK", "vk.webp", VK_LINK),
+        )
+
+        self.social_panel = QWidget(self)
+        self.social_panel.setObjectName("socialPanel")
+        self.social_panel.setStyleSheet("""
+            QWidget#socialPanel {
+                background-color: rgba(18, 20, 26, 145);
+                border: 1px solid rgba(220, 225, 235, 75);
+                border-radius: 14px;
+            }
+            QWidget#socialPanel QPushButton {
+                background-color: rgba(255, 255, 255, 18);
+                border: 1px solid rgba(255, 255, 255, 35);
+                border-radius: 9px;
+                padding: 0;
+            }
+            QWidget#socialPanel QPushButton:hover {
+                background-color: rgba(255, 255, 255, 48);
+                border: 1px solid rgba(255, 255, 255, 90);
+            }
+            QWidget#socialPanel QPushButton:pressed {
+                background-color: rgba(255, 255, 255, 65);
+            }
+        """)
+
+        social_layout = QVBoxLayout(self.social_panel)
+        social_layout.setContentsMargins(8, 8, 8, 8)
+        social_layout.setSpacing(8)
+
+        for name, icon, link in social_links:
+            button = QPushButton(self.social_panel)
+            button.setObjectName(f"social_{name.lower()}")
+            button.setToolTip(name)
+            button.setFixedSize(36, 36)
             button.setIcon(QIcon(resource(icon)))
-            button.setIconSize(QSize(70, 70))
-            button.move(50, y)
-            button.setStyleSheet(FLAT_BUTTON_STYLE)
-            button.clicked.connect(lambda _=False, url=link: open_link(url))
+            button.setIconSize(QSize(24, 24))
+            button.clicked.connect(
+                lambda _=False, url=link: open_link(url)
+            )
+            social_layout.addWidget(button)
+
+        self.social_panel.adjustSize()
+        self.social_panel.move(
+            WINDOW_W - self.social_panel.width() - 24,
+            (WINDOW_H - self.social_panel.height()) // 2,
+        )
 
         # "настройки", "свернуть", "закрыть"
         bold_font = QFont("arial", 15)
