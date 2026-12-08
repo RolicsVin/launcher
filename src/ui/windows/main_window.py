@@ -41,6 +41,7 @@ class Launcher(DragMixin, QMainWindow):
         self.state = LauncherState(game_path=GAMES_DIR)
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
+        self.last_game_id = None
         self.settings_window = None
         self.ui_font = QFont("Arial", 15)
 
@@ -197,8 +198,7 @@ class Launcher(DragMixin, QMainWindow):
         sidebar_logo_pixmap = QPixmap(
             resource("assets", "images", "logo.png")
         )
-        if not sidebar_logo_pixmap.isNull():
-            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
+        if not sidebar_logo_pixmap.isNull():            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
                 64, 64, Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
@@ -277,12 +277,23 @@ class Launcher(DragMixin, QMainWindow):
             self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type)
 
         if self.catalog_games:
-            self._select_catalog_game(self.catalog_games[0], self.game_buttons.get(self.catalog_games[0][1].id))
+            # Восстанавливаем последнюю выбранную игру; если её больше нет в каталоге,
+            # используем первую доступную.
+            selected_item = next(
+                (item for item in self.catalog_games if item[1].id == self.last_game_id),
+                self.catalog_games[0],
+            )
+            selected_manifest = selected_item[1]
+            self._select_catalog_game(
+                selected_item, self.game_buttons.get(selected_manifest.id)
+            )
         self.show()
 
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
         self.current_manifest = manifest
+        self.last_game_id = manifest.id
+        self.save_settings()
         for index in range(self.game_switcher_layout.count()):
             widget = self.game_switcher_layout.itemAt(index).widget()
             if widget:
@@ -397,8 +408,7 @@ class Launcher(DragMixin, QMainWindow):
                 self.main_icon.hide()
                 self.video_background.show()
                 # Видео — фон, поэтому всегда оставляем его под интерфейсом.
-                self.video_background.lower()
-                self.video_player.setSource(QUrl.fromLocalFile(background_path))
+                self.video_background.lower()                self.video_player.setSource(QUrl.fromLocalFile(background_path))
                 self.video_player.play()
         elif background_path and background_type == "image" and os.path.isfile(background_path):
             self._begin_background_transition()
@@ -597,8 +607,7 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game.setText("Скачиваем 0%")
         self.archive_worker = ArchiveInstallWorker(
             manifest.archive_url, self.archive_install_path, parent=self)
-        self.archive_worker.progress.connect(
-            lambda value: self.load_game.setText(f"Скачиваем {value}%"))
+        self.archive_worker.progress.connect(            lambda value: self.load_game.setText(f"Скачиваем {value}%"))
         self.archive_worker.done.connect(self._on_catalog_install_done)
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
         self.archive_worker.finished.connect(self.archive_worker.deleteLater)
@@ -708,6 +717,7 @@ class Launcher(DragMixin, QMainWindow):
         self.settings_repository.save({
             "game_path": self.state.game_path,
             "close_on_play": self.state.close_on_play,
+            "last_game_id": self.last_game_id,
         })
 
     def load_settings(self):
@@ -719,6 +729,7 @@ class Launcher(DragMixin, QMainWindow):
             return
         self.state.game_path = data.get("game_path", self.state.game_path)
         self.state.close_on_play = bool(data.get("close_on_play", False))
+        self.last_game_id = data.get("last_game_id")
 
     def open_settings(self):
         if self.settings_window is None:
