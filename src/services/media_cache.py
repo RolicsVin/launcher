@@ -1,0 +1,39 @@
+"""Downloads remote game icons and backgrounds into a local cache."""
+import hashlib
+import os
+from urllib.parse import urlparse
+
+import requests
+from infrastructure.google_drive import drive_direct_url
+
+
+class MediaCache:
+    def __init__(self, cache_dir: str):
+        self.cache_dir = cache_dir
+        os.makedirs(cache_dir, exist_ok=True)
+
+    def get(self, share_url: str | None) -> str | None:
+        if not share_url:
+            return None
+        suffix = os.path.splitext(urlparse(share_url).path)[1].lower()
+        if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".mp4", ".webm"}:
+            suffix = ".media"
+        key = hashlib.sha256(share_url.encode("utf-8")).hexdigest()
+        path = os.path.join(self.cache_dir, key + suffix)
+        if os.path.isfile(path) and os.path.getsize(path):
+            return path
+        response = requests.get(drive_direct_url(share_url), stream=True, timeout=30)
+        response.raise_for_status()
+        if "text/html" in response.headers.get("Content-Type", "").lower():
+            raise RuntimeError("Google Drive вернул HTML вместо медиафайла")
+        temporary = path + ".part"
+        try:
+            with open(temporary, "wb") as stream:
+                for chunk in response.iter_content(128 * 1024):
+                    if chunk:
+                        stream.write(chunk)
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        return path
