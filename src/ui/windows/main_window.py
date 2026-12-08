@@ -1,0 +1,875 @@
+"""Main launcher window and UI event orchestration."""
+import ctypes, logging, os
+from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
+try:
+    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PyQt6.QtMultimediaWidgets import QVideoWidget
+except ImportError:
+    QAudioOutput = QMediaPlayer = QVideoWidget = None
+from BlurWindow.blurWindow import blur
+from config import *
+from infrastructure.windows import round_window_corners, rounded_pixmap, open_link
+from services.launcher_services import GameService, SettingsRepository
+from core import LauncherState
+from ui.widgets import DragMixin, GlassButton, GameSwitchButton, SparksOverlay
+from ui.windows.settings_window import SettingsWindow
+from services.catalog_worker import CatalogWorker
+from services.media_preload_worker import MediaPreloadWorker
+from services.archive_worker import ArchiveInstallWorker
+from services.integrity_worker import IntegrityCheckWorker
+from services.media_cache import MediaCache
+from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR, CATALOG_CACHE_PATH
+log = logging.getLogger("launcher")
+
+class Launcher(DragMixin, QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self._window_animation = None
+        self._has_shown = False
+        self._close_after_fade = False
+        self._minimize_after_fade = False
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.setWindowOpacity(0.0)
+        # Если blur не виден, раскомментируйте строку ниже:
+        # self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet(
+            "Launcher { background-color: transparent; border: none; }")
+        self.resize(WINDOW_W, WINDOW_H)
+
+        self.state = LauncherState(game_path=GAMES_DIR)
+        self.game_service = GameService()
+        self.settings_repository = SettingsRepository(SETTINGS_PATH)
+        self.last_game_id = None
+        self.settings_window = None
+        self.ui_font = QFont("Arial", 15)
+
+        self.catalog_worker = None
+        self.media_preload_worker = None
+        self.media_preload_workers = []
+        self.preloaded_media = {}
+        self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
+        self.integrity_worker = None
+        self.integrity_progress = None
+        self.catalog_games = []
+        self.game_buttons = {}
+        self.current_manifest = None
+        self.media_cache = MediaCache(MEDIA_CACHE_DIR)
+
+        self.init_ui()
+
+        self._logo_offset = QPointF(0, 0)
+        self._parallax_timer = QTimer(self)
+        self._parallax_timer.timeout.connect(self._update_logo_parallax)
+        self._parallax_timer.start(16)     # ~60 FPS
+
+        self.load_settings()
+        self.update_button()
+        self._init_game_catalog()
+
+    # --- интерфейс ---
+    def init_ui(self):
+        # фон и логотип
+        # Фон игры загружается из манифеста; локального фонового изображения нет.
+        self._bg_pixmap = QPixmap(CONTENT_W, CONTENT_H)
+        self._bg_pixmap.fill(Qt.GlobalColor.transparent)
+        self._default_bg_pixmap = self._bg_pixmap.copy()
+        self.main_icon = QLabel(self)
+        self.main_icon.setGeometry(CONTENT_X, 25, CONTENT_W, CONTENT_H)
+        self.main_icon.clear()
+        self.video_background = None
+        self.video_player = None
+        if QVideoWidget is not None:
+            self.video_background = QVideoWidget(self)
+            self.video_background.setGeometry(self.main_icon.geometry())
+            self.video_background.hide()
+            self.video_player = QMediaPlayer(self)
+            self.video_audio = QAudioOutput(self)
+            self.video_player.setAudioOutput(self.video_audio)
+            self.video_player.setVideoOutput(self.video_background)
+            self.video_audio.setVolume(0.0)
+
+        # game_logo.png пользователь добавляет в корень проекта;
+        # второй путь поддерживает размещение внутри assets/images.
+        logo_candidates = (
+            resource("game_logo.png"),
+            resource("assets", "images", "game_logo.png"),
+        )
+        logo_path = next((path for path in logo_candidates if os.path.isfile(path)), None)
+        self.logo = QLabel(self)
+        if logo_path:
+            logo_pixmap = QPixmap(logo_path)
+            if not logo_pixmap.isNull():
+                logo_pixmap = logo_pixmap.scaled(
+                    836, 836, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self.logo.setPixmap(rounded_pixmap(logo_pixmap, 16))
+            else:
+                log.warning("Не удалось прочитать логотип игры: %s", logo_path)
+        else:
+            log.warning("game_logo.png не найден; основной логотип скрыт")
+        self.logo.setGeometry(CONTENT_X + 170, 0, 836, 836)
+        self._logo_base = self.logo.pos()
+
+        # искры поверх фона и лого, под кнопками
+        # Закоментированны, но не удалять!!! Они нужны!!!
+        # self.sparks = SparksOverlay(self)
+        # self.sparks.setGeometry(self.main_icon.geometry())
+
+        # Кнопки действий для выбранной игры.
+        self.play_button = self._glass_button(
+            "Играть", ACTION_SIZE, ACTION_POS,
+            handler=self.play_game, radius=15)
+        self.load_game = self._glass_button(
+            "Установить", ACTION_SIZE, ACTION_POS, "download.png",
+            handler=self.download_game, radius=15)
+        # Компактная кнопка меню расположена поверх правого края «Играть».
+        options_x = ACTION_POS[0] + ACTION_SIZE[0] - 44
+        self.options_button = self._glass_button(
+            "•••", (44, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
+            icon_size=None, handler=self.open_game_options, radius=15)
+        self.options_button.setToolTip("Дополнительные действия")
+        self.options_button.set_colors(
+            tint=QColor(80, 80, 80, 150),
+            border=QColor(220, 225, 235, 180),
+            text_color=QColor(255, 255, 255),
+        )
+        self._create_game_options_menu()
+        self._state_buttons = (self.play_button, self.load_game, self.options_button)
+        for button in self._state_buttons:
+            button.hide()
+
+        # Панель социальных сетей.
+        # Чтобы добавить новую сеть, достаточно добавить запись в social_links.
+        social_links = (
+            ("Telegram", "tg.webp", TG_LINK),
+            ("VK", "vk.webp", VK_LINK),
+            ("GitHub", "githab.webp", GITHUB_LINK),
+            ("YouTube", "youtube.webp", YOUTUBE_LINK),
+        )
+
+        self.social_panel = QWidget(self)
+        self.social_panel.setObjectName("socialPanel")
+        self.social_panel.setStyleSheet("""
+            QWidget#socialPanel {
+                background-color: rgba(18, 20, 26, 145);
+                border: 1px solid rgba(220, 225, 235, 75);
+                border-radius: 14px;
+            }
+            QWidget#socialPanel QPushButton {
+                background-color: rgba(255, 255, 255, 18);
+                border: 1px solid rgba(255, 255, 255, 35);
+                border-radius: 9px;
+                padding: 0;
+            }
+            QWidget#socialPanel QPushButton:hover {
+                background-color: rgba(255, 255, 255, 48);
+                border: 1px solid rgba(255, 255, 255, 90);
+            }
+            QWidget#socialPanel QPushButton:pressed {
+                background-color: rgba(255, 255, 255, 65);
+            }
+        """)
+
+        social_layout = QVBoxLayout(self.social_panel)
+        social_layout.setContentsMargins(8, 8, 8, 8)
+        social_layout.setSpacing(8)
+
+        for name, icon, link in social_links:
+            button = QPushButton(self.social_panel)
+            button.setObjectName(f"social_{name.lower()}")
+            button.setToolTip(name)
+            button.setFixedSize(36, 36)
+            button.setIcon(QIcon(resource("assets", "icons", icon)))
+            button.setIconSize(QSize(24, 24))
+            button.clicked.connect(
+                lambda _=False, url=link: open_link(url)
+            )
+            social_layout.addWidget(button)
+
+        self.social_panel.adjustSize()
+        self.social_panel.move(
+            WINDOW_W - self.social_panel.width() - 35,
+            (WINDOW_H - self.social_panel.height()) // 2,
+        )
+
+        # "настройки", "свернуть", "закрыть"
+        bold_font = QFont("arial", 15)
+        bold_font.setBold(True)
+        for text, icon, x, handler in (
+                ("", "settings.png", 1270, self.open_settings),
+                ("-", None, 1330, self.minimize_with_animation),
+                ("", "close.png", 1390, self.close)):
+            self._glass_button(text, (50, 50), (x, 35), icon, 50,
+                               bold_font, handler)
+
+        # Логотип в верхней части чёрной левой панели.
+        sidebar_logo_pixmap = QPixmap(
+            resource("assets", "images", "logo.png")
+        )
+        if not sidebar_logo_pixmap.isNull():
+            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
+                64, 64, Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            self.sidebar_logo = QLabel(self)
+            self.sidebar_logo.setGeometry(
+                45, 39, 64, 64
+            )
+            self.sidebar_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.sidebar_logo.setPixmap(sidebar_logo_pixmap)
+        else:
+            log.warning("Не удалось загрузить логотип: assets/images/logo.png")
+
+        # Игры из общего манифеста отображаются в чёрной левой панели.
+        self.game_switcher = QWidget(self)
+        self.game_switcher.setGeometry(34, 25, 86, 750)
+        self.game_switcher.setStyleSheet("background: transparent;")
+        self.game_switcher_layout = QVBoxLayout(self.game_switcher)
+        self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
+        self.game_switcher_layout.setSpacing(10)
+        self.game_switcher_layout.addStretch(1)
+        self.game_switcher.show()
+
+    def _init_game_catalog(self):
+        """Загружает общий каталог и манифесты игр в фоновом потоке."""
+        self.catalog_worker = CatalogWorker(
+            MASTER_MANIFEST_URL, CATALOG_CACHE_PATH, self
+        )
+        self.catalog_worker.cached_loaded.connect(self._on_catalog_loaded)
+        self.catalog_worker.loaded.connect(self._on_catalog_loaded)
+        self.catalog_worker.failed.connect(self._on_catalog_failed)
+        self.catalog_worker.start()
+
+    def _on_catalog_failed(self, error):
+        if self.catalog_games:
+            log.warning("Не удалось обновить каталог, используем локальный кеш: %s", error)
+        else:
+            log.error("Каталог игр: %s", error)
+        self.show()
+
+    def _on_catalog_loaded(self, games):
+        self.catalog_games = games
+        # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
+        # картинок и фонов не должна блокировать отображение окна.
+        self._on_media_preload_loaded(self.preloaded_media)
+        worker = MediaPreloadWorker(games, self.media_cache, self)
+        self.media_preload_worker = worker
+        self.media_preload_workers.append(worker)
+        worker.loaded.connect(self._on_media_preload_loaded)
+        worker.finished.connect(
+            lambda current=worker: self._on_media_preload_finished(current)
+        )
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _on_media_preload_finished(self, worker):
+        if worker in self.media_preload_workers:
+            self.media_preload_workers.remove(worker)
+        if self.media_preload_worker is worker:
+            self.media_preload_worker = (
+                self.media_preload_workers[-1] if self.media_preload_workers else None
+            )
+
+    def _on_media_preload_loaded(self, media):
+        self.preloaded_media = media
+        while self.game_switcher_layout.count():
+            item = self.game_switcher_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.game_buttons = {}
+        self.game_switcher_layout.addStretch(1)
+        for entry, manifest in self.catalog_games:
+            # Кнопка выбора игры отображает только иконку; название доступно
+            # во всплывающей подсказке, чтобы текст не перекрывал изображение.
+            button = GameSwitchButton(self.game_switcher)
+            button.setToolTip(entry.name)
+            button.setAccessibleName(entry.name)
+            button.setIconSize(QSize(76, 76))
+            button.setStyleSheet("""
+                QPushButton { background: rgba(255,255,255,18);
+                    border: 1px solid rgba(255,255,255,45); border-radius: 12px;
+                    padding: 0px; }
+                QPushButton:hover { background: rgba(255,255,255,55); }
+                QPushButton:checked { background: rgba(255,255,255,75);
+                    border: 1px solid rgba(255,255,255,150); }
+            """)
+            self.game_buttons[manifest.id] = button
+            button.clicked.connect(
+                lambda checked=False, item=(entry, manifest), target=button:
+                    self._select_catalog_game(item, target))
+            self.game_switcher_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.game_switcher_layout.addStretch(1)
+
+        for _entry, manifest in self.catalog_games:
+            cached = self.preloaded_media.get(manifest.id, {})
+            self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type)
+
+        if self.catalog_games:
+            # Восстанавливаем последнюю выбранную игру; если её больше нет в каталоге,
+            # используем первую доступную.
+            selected_item = next(
+                (item for item in self.catalog_games if item[1].id == self.last_game_id),
+                self.catalog_games[0],
+            )
+            selected_manifest = selected_item[1]
+            self._select_catalog_game(
+                selected_item, self.game_buttons.get(selected_manifest.id)
+            )
+        self.show()
+
+    def _select_catalog_game(self, item, button=None):
+        entry, manifest = item
+        self.current_manifest = manifest
+        self.last_game_id = manifest.id
+        for index in range(self.game_switcher_layout.count()):
+            widget = self.game_switcher_layout.itemAt(index).widget()
+            if widget:
+                widget.setChecked(widget is button)
+        self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
+        self.state.remote_version = manifest.version
+        self.save_settings()
+        self.update_button()
+
+        cached = self.preloaded_media.get(manifest.id, {})
+        self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type)
+
+    def _begin_background_transition(self):
+        """Плавно убирает предыдущий фон, открывая уже загруженный новый."""
+        old_pixmap = self._bg_pixmap
+        if old_pixmap.isNull():
+            return
+
+        # Убираем незавершённый предыдущий переход, если пользователь быстро
+        # переключает игры несколько раз подряд.
+        previous = getattr(self, "_background_transition", None)
+        if previous is not None:
+            previous.stop()
+            previous.deleteLater()
+        previous_label = getattr(self, "_background_transition_label", None)
+        if previous_label is not None:
+            previous_label.hide()
+            previous_label.deleteLater()
+
+        overlay = QLabel(self)
+        overlay.setGeometry(self.main_icon.geometry())
+        overlay.setPixmap(rounded_pixmap(old_pixmap, 16))
+        overlay.setScaledContents(False)
+        opacity = QGraphicsOpacityEffect(overlay)
+        opacity.setOpacity(1.0)
+        overlay.setGraphicsEffect(opacity)
+        overlay.lower()
+        self.main_icon.lower()
+        overlay.show()
+        self._background_transition_label = overlay
+
+        animation = QPropertyAnimation(opacity, b"opacity", self)
+        animation.setDuration(500)
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def finish():
+            if self._background_transition_label is overlay:
+                self._background_transition_label = None
+            overlay.hide()
+            overlay.deleteLater()
+            if self._background_transition is animation:
+                self._background_transition = None
+            animation.deleteLater()
+
+        animation.finished.connect(finish)
+        self._background_transition = animation
+        animation.start()
+
+    def _reset_game_background(self):
+        if self.video_player is not None:
+            self.video_player.stop()
+            self.video_background.hide()
+        self.main_icon.show()
+        # Фоновый QLabel не должен перекрывать кнопки после повторного show().
+        self.main_icon.lower()
+        self._bg_pixmap = self._default_bg_pixmap.copy()
+        self.main_icon.clear()
+        self._refresh_glass_buttons_background()
+
+    def _apply_game_media(self, game_id, icon_path, background_path, background_type):
+        # Иконка относится к конкретной кнопке и должна обновляться даже для
+        # игры, которая в данный момент не выбрана.
+        button = self.game_buttons.get(game_id)
+        if icon_path and os.path.isfile(icon_path) and button is not None:
+            source_pixmap = QPixmap(icon_path)
+            if not source_pixmap.isNull():
+                # Масштабируем с заполнением всей кнопки и обрезаем по её
+                # скруглённой форме, чтобы углы изображения не выступали.
+                button_size: QSize = button.size()
+                # Делаем размер иконки чуть меньше, чтобы красивые стеклянные края кнопки проступали на несколько пикселей
+                button_size.setWidth(button_size.width() - 4)
+                button_size.setHeight(button_size.height() - 4)
+                scaled_pixmap = source_pixmap.scaled(
+                    button_size,
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                x = (scaled_pixmap.width() - button_size.width()) // 2
+                y = (scaled_pixmap.height() - button_size.height()) // 2
+                icon_pixmap = QPixmap(button_size)
+                icon_pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(icon_pixmap)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                clip_path = QPainterPath()
+                clip_path.addRoundedRect(
+                    QRectF(icon_pixmap.rect()), 12, 12
+                )
+                painter.setClipPath(clip_path)
+                painter.drawPixmap(-x, -y, scaled_pixmap)
+                painter.end()
+                button.setIcon(QIcon(icon_pixmap))
+
+        # Фон меняем только у текущей выбранной игры.
+        if self.current_manifest is None or self.current_manifest.id != game_id:
+            return
+        if background_path and background_type == "video" and os.path.isfile(background_path):
+            self._begin_background_transition()
+            if self.video_player is None:
+                log.warning("Для видеофонов установите PyQt6-Multimedia")
+            else:
+                self.main_icon.hide()
+                self.video_background.show()
+                # Видео — фон, поэтому всегда оставляем его под интерфейсом.
+                self.video_background.lower()
+                self.video_player.setSource(QUrl.fromLocalFile(background_path))
+                self.video_player.play()
+        elif background_path and background_type == "image" and os.path.isfile(background_path):
+            self._begin_background_transition()
+            if self.video_player is not None:
+                self.video_player.stop()
+                self.video_background.hide()
+            self.main_icon.show()
+            # Повторный show() поднимает QLabel в стеке дочерних виджетов.
+            # Опускаем его, чтобы фон не закрывал GlassButton.
+            self.main_icon.lower()
+            pixmap = QPixmap(background_path)
+            if not pixmap.isNull():
+                self._bg_pixmap = pixmap.scaled(
+                    CONTENT_W, CONTENT_H, Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+                self._refresh_glass_buttons_background()
+
+    def _update_catalog_buttons(self):
+        manifest = self.current_manifest
+        if not manifest:
+            return
+        for button in self._state_buttons:
+            button.hide()
+        executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
+        version_file = os.path.join(self.state.game_path, ".launcher-version")
+        installed_version = ""
+        try:
+            with open(version_file, encoding="utf-8") as stream:
+                installed_version = stream.read().strip()
+        except OSError:
+            pass
+        if not executable or not os.path.isfile(executable):
+            self.update_game_action.setVisible(False)
+            self.load_game.setText("Установить")
+            self.load_game.setEnabled(True)
+            self.load_game.show()
+            self.load_game.raise_()
+        else:
+            # Установленную игру можно запускать даже при несовпадении версий
+            # или отсутствии сети. Обновление вынесено в меню.
+            self.options_button.show()
+            self.play_button.show()
+            self.update_game_action.setVisible(
+                installed_version != manifest.version
+            )
+            self.play_button.raise_()
+            self.options_button.raise_()
+
+    def _create_game_options_menu(self):
+        """Создаёт меню дополнительных действий для установленной игры."""
+        self.game_options_menu = QMenu(self)
+        self.game_options_menu.setStyleSheet("""
+            QMenu {
+                background-color: rgba(24, 26, 32, 245);
+                color: white;
+                border: 1px solid rgba(220, 225, 235, 90);
+                border-radius: 8px;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 9px 18px;
+                border-radius: 5px;
+            }
+            QMenu::item:selected {
+                background-color: rgba(255, 255, 255, 35);
+            }
+            QMenu::separator {
+                height: 1px;
+                background: rgba(255, 255, 255, 45);
+                margin: 5px 8px;
+            }
+        """)
+
+        self.update_game_action = QAction("Обновить игру", self)
+        self.update_game_action.triggered.connect(self.download_game)
+        self.update_game_action.setVisible(False)
+        self.game_options_menu.addAction(self.update_game_action)
+
+        shortcut_action = QAction("Создать ярлык на рабочем столе", self)
+        shortcut_action.triggered.connect(self.create_desktop_shortcut)
+        self.game_options_menu.addAction(shortcut_action)
+
+        integrity_action = QAction("Проверить целостность файлов игры", self)
+        integrity_action.triggered.connect(self.check_game_integrity)
+        self.game_options_menu.addAction(integrity_action)
+
+        self.game_options_menu.addSeparator()
+        delete_widget_action = QWidgetAction(self.game_options_menu)
+        delete_button = QPushButton("Удалить", self.game_options_menu)
+        delete_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        delete_button.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                color: #ff5b5b;
+                border: none;
+                text-align: left;
+                padding: 9px 18px;
+            }
+            QPushButton:hover {
+                background-color: rgba(255, 91, 91, 35);
+            }
+        """)
+        delete_button.clicked.connect(self.game_options_menu.hide)
+        delete_button.clicked.connect(self.confirm_delete_game)
+        delete_widget_action.setDefaultWidget(delete_button)
+        self.game_options_menu.addAction(delete_widget_action)
+
+    def open_game_options(self):
+        if self.current_manifest is None:
+            return
+        menu_size = self.game_options_menu.sizeHint()
+        menu_pos = self.options_button.mapToGlobal(
+            QPoint(self.options_button.width(), 0))
+        self.game_options_menu.popup(
+            menu_pos - QPoint(menu_size.width(), menu_size.height()))
+
+    def create_desktop_shortcut(self):
+        """Создаёт Windows-ярлык для исполняемого файла выбранной игры."""
+        if self.current_manifest is None:
+            return
+        executable = os.path.abspath(os.path.join(
+            self.state.game_path, self.current_manifest.executable))
+        if not os.path.isfile(executable):
+            QMessageBox.warning(self, "Ярлык не создан",
+                                "Исполняемый файл игры не найден.")
+            return
+        try:
+            import win32com.client
+            shell = win32com.client.Dispatch("WScript.Shell")
+            desktop = shell.SpecialFolders("Desktop")
+            shortcut_name = "".join(
+                "_" if char in '<>:"/|?*\\\\' else char
+                for char in self.current_manifest.name
+            ).strip().rstrip(".") or "Game"
+            shortcut_path = os.path.join(desktop, f"{shortcut_name}.lnk")
+            shortcut = shell.CreateShortCut(shortcut_path)
+            shortcut.Targetpath = executable
+            shortcut.WorkingDirectory = os.path.dirname(executable)
+            shortcut.IconLocation = executable
+            shortcut.save()
+        except Exception as error:
+            log.exception("Не удалось создать ярлык игры")
+            QMessageBox.critical(self, "Ошибка создания ярлыка", str(error))
+            return
+        QMessageBox.information(self, "Ярлык создан",
+                                "Ярлык игры добавлен на рабочий стол.")
+
+    def check_game_integrity(self):
+        """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
+        if self.current_manifest is None or self.integrity_worker is not None:
+            return
+        self.integrity_progress = QProgressDialog(
+            "Скачивание архива и проверка файлов игры…", None, 0, 100, self)
+        self.integrity_progress.setWindowTitle("Проверка целостности")
+        self.integrity_progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self.integrity_progress.setMinimumDuration(0)
+        self.integrity_progress.setValue(0)
+        self.integrity_progress.show()
+
+        self.integrity_worker = IntegrityCheckWorker(
+            self.current_manifest.archive_url, self.state.game_path, self)
+        self.integrity_worker.progress.connect(self.integrity_progress.setValue)
+        self.integrity_worker.completed.connect(self._on_integrity_check_done)
+        self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
+        self.integrity_worker.start()
+
+    def _on_integrity_check_done(self, success, message):
+        self.integrity_worker = None
+        if self.integrity_progress is not None:
+            self.integrity_progress.close()
+            self.integrity_progress.deleteLater()
+            self.integrity_progress = None
+        if success:
+            QMessageBox.information(self, "Проверка завершена", message)
+        else:
+            QMessageBox.warning(self, "Проблемы с файлами игры", message)
+
+    def confirm_delete_game(self):
+        if self.current_manifest is None:
+            return
+        answer = QMessageBox.question(
+            self, "Удаление игры",
+            f"Удалить игру «{self.current_manifest.name}» со всеми файлами?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.delete_game()
+
+    def _download_catalog_game(self):
+        if self.archive_worker is not None or not self.current_manifest:
+            return
+        manifest = self.current_manifest
+        self.archive_install_game = manifest
+        self.archive_install_path = self.state.game_path
+        self.load_game.setEnabled(False)
+        self.load_game.setText("Скачиваем 0%")
+        self.archive_worker = ArchiveInstallWorker(
+            manifest.archive_url, self.archive_install_path, parent=self)
+        self.archive_worker.progress.connect(
+            lambda value: self.load_game.setText(f"Скачиваем {value}%")
+        )
+        self.archive_worker.done.connect(self._on_catalog_install_done)
+        self.archive_worker.failed.connect(self._on_catalog_install_failed)
+        self.archive_worker.finished.connect(self.archive_worker.deleteLater)
+        self.archive_worker.start()
+
+    def _on_catalog_install_done(self):
+        try:
+            os.makedirs(self.archive_install_path, exist_ok=True)
+            with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
+                stream.write(self.archive_install_game.version)
+        except OSError as error:
+            log.error("Не удалось сохранить версию игры: %s", error)
+        self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
+        self._update_catalog_buttons()
+
+    def _on_catalog_install_failed(self, error):
+        log.error("Ошибка установки игры: %s", error)
+        failed_game_id = self.archive_install_game.id if self.archive_install_game else None
+        self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
+        if self.current_manifest and self.current_manifest.id == failed_game_id:
+            self.load_game.setEnabled(True)
+            self.load_game.setText("Повторить")
+            self.load_game.show()
+
+    def _update_logo_parallax(self):
+        """Плавно сдвигает лого в сторону курсора."""
+        if not self.isVisible() or self.isMinimized():
+            return
+
+        center = self.geometry().center()
+        cursor = QCursor.pos()
+        # положение курсора относительно центра окна, в диапазоне -1..1
+        nx = max(-1.0, min(1.0, (cursor.x() - center.x()) / (self.width() / 2)))
+        ny = max(-1.0, min(1.0, (cursor.y() - center.y()) / (self.height() / 2)))
+
+        target = QPointF(nx * LOGO_PARALLAX, ny * LOGO_PARALLAX)
+        # сглаживание: каждый кадр приближаемся к цели на часть расстояния
+        self._logo_offset = (self._logo_offset
+                             + (target - self._logo_offset) * LOGO_SMOOTHING)
+
+        new_pos = self._logo_base + QPoint(round(self._logo_offset.x()),
+                                           round(self._logo_offset.y()))
+        if new_pos != self.logo.pos():
+            self.logo.move(new_pos)
+
+    def _refresh_glass_buttons_background(self):
+        """Обновляет размытие стеклянных кнопок после смены фона игры."""
+        for button in self.findChildren(GlassButton):
+            button.set_background(self._bg_pixmap, self.main_icon.pos())
+
+    def _glass_button(self, text, size, pos, icon=None, icon_size=35,
+                      font=None, handler=None, radius=30) -> GlassButton:
+        """Создаёт стеклянную кнопку на общем размытом фоне."""
+        button = GlassButton(
+            text, self._bg_pixmap, self.main_icon.pos(), parent=self,
+            radius=radius,
+            icon=resource("assets", "icons", icon) if icon else None,
+            icon_size=icon_size)
+        button.resize(*size)
+        button.move(*pos)
+        button.setFont(font or self.ui_font)
+        if handler:
+            button.clicked.connect(handler)
+        return button
+
+    # --- состояние кнопок ---
+    def update_button(self):
+        """Обновляет кнопки для выбранной игры из каталога."""
+        if self.current_manifest is None:
+            for button in self._state_buttons:
+                button.hide()
+            return
+        self._update_catalog_buttons()
+
+    # --- действия ---
+    def play_game(self):
+        if self.current_manifest is None:
+            return
+        executable = os.path.join(
+            self.state.game_path, self.current_manifest.executable)
+        try:
+            self.game_service.launch(executable)
+        except OSError as error:
+            log.error("Не удалось запустить игру: %s", error)
+            return
+        if self.state.close_on_play:
+            self.close()
+
+    def download_game(self):
+        """Устанавливает или обновляет выбранную игру из каталога."""
+        self._download_catalog_game()
+
+    def delete_game(self):
+        try:
+            self.game_service.remove(self.state.game_path)
+            log.info("Игра удалена")
+            self._update_catalog_buttons()
+        except OSError as error:
+            log.exception("Не удалось удалить игру: %s", error)
+            QMessageBox.critical(self, "Ошибка удаления", str(error))
+
+    def save_settings(self):
+        self.settings_repository.save({
+            "game_path": self.state.game_path,
+            "close_on_play": self.state.close_on_play,
+            "last_game_id": self.last_game_id,
+        })
+
+    def load_settings(self):
+        try:
+            data = self.settings_repository.load()
+        except (OSError, ValueError) as error:
+            log.info("Настройки по умолчанию (%s)", error)
+            self.save_settings()
+            return
+        self.state.game_path = data.get("game_path", self.state.game_path)
+        self.state.close_on_play = bool(data.get("close_on_play", False))
+        self.last_game_id = data.get("last_game_id")
+
+    def open_settings(self):
+        if self.settings_window is None:
+            self.settings_window = SettingsWindow(self)
+
+        # синхронизируем виджеты с актуальными настройками
+        self.settings_window.close_on_play_check.setChecked(self.state.close_on_play)
+        self.settings_window.entry.setText(self.state.game_path)
+
+        # центрируем относительно лаунчера
+        center = self.geometry().center()
+        settings = self.settings_window
+        settings.move(center - settings.rect().center())
+        self.settings_window.show()
+        self.settings_window.raise_()
+        self.settings_window.activateWindow()
+
+    # --- события окна ---
+    def _animate_window_opacity(self, target, on_finished=None):
+        """Плавно меняет прозрачность всего окна."""
+        if self._window_animation is not None:
+            self._window_animation.stop()
+            self._window_animation.deleteLater()
+
+        animation = QPropertyAnimation(self, b"windowOpacity", self)
+        animation.setDuration(260)
+        animation.setStartValue(self.windowOpacity())
+        animation.setEndValue(target)
+        animation.setEasingCurve(
+            QEasingCurve.Type.OutCubic if target > self.windowOpacity()
+            else QEasingCurve.Type.InCubic
+        )
+        self._window_animation = animation
+
+        def finish():
+            if self._window_animation is animation:
+                self._window_animation = None
+            animation.deleteLater()
+            if on_finished is not None:
+                on_finished()
+
+        animation.finished.connect(finish)
+        animation.start()
+
+    def minimize_with_animation(self):
+        """Сначала скрывает окно, затем сворачивает его в панель задач."""
+        if self.isMinimized() or self._minimize_after_fade:
+            return
+        self._minimize_after_fade = True
+
+        def minimize():
+            self._minimize_after_fade = False
+            self.showMinimized()
+
+        self._animate_window_opacity(0.0, minimize)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # При восстановлении окно уже имеет нулевую прозрачность,
+            # оставленную анимацией сворачивания.
+            if not self.isMinimized() and self.isVisible():
+                self._animate_window_opacity(1.0)
+
+    def paintEvent(self, event):
+        # боковое меню
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(QColor(0, 0, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawRoundedRect(QRectF(25, 25, 104, 750), 16, 16)
+        painter.end()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        blur(int(self.winId()))
+        round_window_corners(self)
+        if not self._has_shown:
+            self._has_shown = True
+            self._animate_window_opacity(1.0)
+
+    def closeEvent(self, event):
+        if not self._close_after_fade:
+            event.ignore()
+
+            def close_after_fade():
+                self._close_after_fade = True
+                self.close()
+
+            self._animate_window_opacity(0.0, close_after_fade)
+            return
+
+        if self.integrity_worker is not None:
+            self.integrity_worker.requestInterruption()
+            self.integrity_worker.wait(3000)
+        if self.archive_worker is not None:
+            self.archive_worker.requestInterruption()
+            self.archive_worker.wait(3000)
+        if self.catalog_worker is not None:
+            self.catalog_worker.requestInterruption()
+            self.catalog_worker.wait(3000)
+        for worker in self.media_preload_workers:
+            worker.requestInterruption()
+        for worker in list(self.media_preload_workers):
+            worker.wait(3000)
+        super().closeEvent(event)
