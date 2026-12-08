@@ -40,6 +40,9 @@ class GameManifest:
             background_type = "video" if str(background_url or "").lower().split("?")[0].endswith((".mp4", ".webm", ".mkv")) else "image"
         if background_type not in {"image", "video"}:
             raise ValueError(f"Неизвестный тип фона: {background_type}")
+        icon = data.get("icon_url") or data.get("icon")
+        if isinstance(icon, dict):
+            icon = icon.get("url")
         return cls(
             id=game_id,
             name=name,
