@@ -113,6 +113,8 @@ class Launcher(DragMixin, QMainWindow):
         social_links = (
             ("Telegram", "tg.webp", TG_LINK),
             ("VK", "vk.webp", VK_LINK),
+            ("GitHub", "githab.webp", GITHUB_LINK),
+            ("YouTube", "youtube.webp", YOUTUBE_LINK),
         )
 
         self.social_panel = QWidget(self)
