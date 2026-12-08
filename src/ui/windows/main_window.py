@@ -94,8 +94,9 @@ class Launcher(DragMixin, QMainWindow):
         self.logo.setPixmap(rounded_pixmap(logo_pixmap, 16))
 
         # искры поверх фона и лого, под кнопками
-        self.sparks = SparksOverlay(self)
-        self.sparks.setGeometry(self.main_icon.geometry())
+        # Закоментированны, но не удалять!!! Они нужны!!!
+        # self.sparks = SparksOverlay(self)
+        # self.sparks.setGeometry(self.main_icon.geometry())
 
         # Кнопки действий для выбранной игры.
         self.play_button = self._glass_button(
