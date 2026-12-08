@@ -1,10 +1,20 @@
 """Windows integration and Qt image helpers."""
-import ctypes, os, sys
+import ctypes, os, sys, logging, re
+
+import requests
 from ctypes import wintypes
 from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QFont, QFontDatabase, QImage, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QWidget
 import win32api
+
+from lake_launcher.config import (
+    DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_ROUND,
+    VERSION_URL,
+)
+
+log = logging.getLogger(__name__)
 def get_file_version(path: str) -> str:
     info = win32api.GetFileVersionInfo(path, "\\")
     ms, ls = info["FileVersionMS"], info["FileVersionLS"]
