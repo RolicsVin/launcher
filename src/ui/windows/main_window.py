@@ -45,6 +45,7 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_game = None
         self.archive_install_path = None
         self.catalog_games = []
+        self.game_buttons = {}
         self.current_manifest = None
         self.media_cache = MediaCache(MEDIA_CACHE_DIR)
 
@@ -194,6 +195,7 @@ class Launcher(DragMixin, QMainWindow):
             item = self.game_switcher_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
+        self.game_buttons = {}
         for entry, manifest in games:
             button = QPushButton(entry.name, self.game_switcher)
             button.setToolTip(entry.name)
@@ -208,13 +210,24 @@ class Launcher(DragMixin, QMainWindow):
                     border: 1px solid rgba(255,255,255,150); }
             """)
             button.setCheckable(True)
+            self.game_buttons[manifest.id] = button
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
                     self._select_catalog_game(item, target))
             self.game_switcher_layout.addWidget(button)
         self.game_switcher_layout.addStretch(1)
+
+        # Загружаем иконки для всех игр, а не только для выбранной.
+        for entry, manifest in games:
+            if manifest.icon_url:
+                threading.Thread(
+                    target=self._load_game_icon,
+                    args=(manifest.id, manifest.name, manifest.icon_url),
+                    daemon=True,
+                ).start()
+
         if games:
-            self._select_catalog_game(games[0], self.game_switcher_layout.itemAt(0).widget())
+            self._select_catalog_game(games[0], self.game_buttons.get(games[0][1].id))
 
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
@@ -230,12 +243,24 @@ class Launcher(DragMixin, QMainWindow):
 
         def media_task():
             try:
-                icon_path = self.media_cache.get(manifest.icon_url) if manifest.icon_url else None
-                background_path = self.media_cache.get(manifest.background_url, manifest.background_type) if manifest.background_url else None
-                self.media_ready.emit(manifest.id, icon_path or "", background_path or "", manifest.background_type)
+                background_path = self.media_cache.get(
+                    manifest.background_url, manifest.background_type
+                ) if manifest.background_url else None
+                self.media_ready.emit(
+                    manifest.id, "", background_path or "", manifest.background_type
+                )
             except Exception as error:
-                log.warning("Не удалось загрузить медиа игры %s: %s", manifest.name, error)
+                log.warning("Не удалось загрузить фон игры %s: %s", manifest.name, error)
         threading.Thread(target=media_task, daemon=True).start()
+
+    def _load_game_icon(self, game_id, game_name, icon_url):
+        """Скачивает иконку игры независимо от того, выбрана ли она сейчас."""
+        try:
+            icon_path = self.media_cache.get(icon_url)
+            if icon_path:
+                self.media_ready.emit(game_id, icon_path, "", "image")
+        except Exception as error:
+            log.warning("Не удалось загрузить иконку игры %s: %s", game_name, error)
 
     def _reset_game_background(self):
         if self.video_player is not None:
@@ -246,13 +271,17 @@ class Launcher(DragMixin, QMainWindow):
         self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
 
     def _apply_game_media(self, game_id, icon_path, background_path, background_type):
+        # Иконка относится к конкретной кнопке и должна обновляться даже для
+        # игры, которая в данный момент не выбрана.
+        button = self.game_buttons.get(game_id)
+        if icon_path and os.path.isfile(icon_path) and button is not None:
+            icon = QIcon(icon_path)
+            if not icon.isNull():
+                button.setIcon(icon)
+
+        # Фон меняем только у текущей выбранной игры.
         if self.current_manifest is None or self.current_manifest.id != game_id:
             return
-        if icon_path and os.path.isfile(icon_path):
-            for index in range(self.game_switcher_layout.count()):
-                button = self.game_switcher_layout.itemAt(index).widget()
-                if button and button.text() == self.current_manifest.name:
-                    button.setIcon(QIcon(icon_path))
         if background_path and background_type == "video" and os.path.isfile(background_path):
             if self.video_player is None:
                 log.warning("Для видеофонов установите PyQt6-Multimedia")
