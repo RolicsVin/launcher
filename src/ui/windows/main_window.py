@@ -372,13 +372,14 @@ class Launcher(DragMixin, QMainWindow):
             self.load_game.setText("Установить")
             self.load_game.setEnabled(True)
             self.load_game.show()
-        elif installed_version != manifest.version:
-            self.load_game.setText("Обновить")
-            self.load_game.setEnabled(True)
-            self.load_game.show()
         else:
-            self.play_button.show()
             self.options_button.show()
+            if installed_version != manifest.version:
+                self.load_game.setText("Обновить")
+                self.load_game.setEnabled(True)
+                self.load_game.show()
+            else:
+                self.play_button.show()
 
     def _create_game_options_menu(self):
         """Создаёт меню дополнительных действий для установленной игры."""
@@ -423,8 +424,10 @@ class Launcher(DragMixin, QMainWindow):
         if self.current_manifest is None:
             return
         menu_size = self.game_options_menu.sizeHint()
-        menu_pos = self.options_button.mapToGlobal(QPoint(0, 0))
-        self.game_options_menu.popup(menu_pos - QPoint(0, menu_size.height()))
+        menu_pos = self.options_button.mapToGlobal(
+            QPoint(self.options_button.width(), 0))
+        self.game_options_menu.popup(
+            menu_pos - QPoint(menu_size.width(), menu_size.height()))
 
     def create_desktop_shortcut(self):
         """Создаёт Windows-ярлык для исполняемого файла выбранной игры."""
@@ -440,8 +443,11 @@ class Launcher(DragMixin, QMainWindow):
             import win32com.client
             shell = win32com.client.Dispatch("WScript.Shell")
             desktop = shell.SpecialFolders("Desktop")
-            shortcut_path = os.path.join(
-                desktop, f"{self.current_manifest.name}.lnk")
+            shortcut_name = "".join(
+                "_" if char in '< >:"/\\\\|?*' else char
+                for char in self.current_manifest.name
+            ).strip().rstrip(".") or "Game"
+            shortcut_path = os.path.join(desktop, f"{shortcut_name}.lnk")
             shortcut = shell.CreateShortCut(shortcut_path)
             shortcut.Targetpath = executable
             shortcut.WorkingDirectory = os.path.dirname(executable)
