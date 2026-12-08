@@ -7,6 +7,12 @@ import requests
 from infrastructure.google_drive import drive_direct_url
 
 
+_CONTENT_SUFFIXES = {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+    "image/bmp": ".bmp", "video/mp4": ".mp4", "video/webm": ".webm",
+}
+
+
 class MediaCache:
     def __init__(self, cache_dir: str):
         self.cache_dir = cache_dir
@@ -17,15 +23,22 @@ class MediaCache:
             return None
         suffix = os.path.splitext(urlparse(share_url).path)[1].lower()
         if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".mp4", ".webm"}:
-            suffix = ".media"
+            suffix = ""
         key = hashlib.sha256(share_url.encode("utf-8")).hexdigest()
-        path = os.path.join(self.cache_dir, key + suffix)
-        if os.path.isfile(path) and os.path.getsize(path):
-            return path
+        if suffix:
+            cached = os.path.join(self.cache_dir, key + suffix)
+            if os.path.isfile(cached) and os.path.getsize(cached):
+                return cached
         response = requests.get(drive_direct_url(share_url), stream=True, timeout=30)
         response.raise_for_status()
-        if "text/html" in response.headers.get("Content-Type", "").lower():
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+        if "text/html" in content_type:
             raise RuntimeError("Google Drive вернул HTML вместо медиафайла")
+        suffix = suffix or _CONTENT_SUFFIXES.get(content_type, ".media")
+        path = os.path.join(self.cache_dir, key + suffix)
+        if os.path.isfile(path) and os.path.getsize(path):
+            response.close()
+            return path
         temporary = path + ".part"
         try:
             with open(temporary, "wb") as stream:
@@ -34,6 +47,7 @@ class MediaCache:
                         stream.write(chunk)
             os.replace(temporary, path)
         finally:
+            response.close()
             if os.path.exists(temporary):
                 os.remove(temporary)
         return path
