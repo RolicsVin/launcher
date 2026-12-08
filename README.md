@@ -42,7 +42,7 @@ Example master manifest:
 }
 ```
 
-Example game manifest:
+Example game manifest with both background variants:
 
 ```json
 {
@@ -55,15 +55,24 @@ Example game manifest:
     "icon_url": "https://drive.google.com/file/d/ICON_ID/view",
     "background": {
       "type": "video",
-      "url": "https://drive.google.com/file/d/BACKGROUND_ID/view"
+      "image": "https://drive.google.com/file/d/BACKGROUND_IMAGE_ID/view",
+      "video": "https://drive.google.com/file/d/BACKGROUND_VIDEO_ID/view"
     }
   }
 }
 ```
 
-The `background.type` field accepts `image` or `video`. Image and video formats are detected from
-the Google Drive response when the sharing URL does not expose a file extension. Video backgrounds
-require the `PyQt6-Multimedia` package.
+The `background.image` and `background.video` fields can also be objects
+with a `url` field. Alternatively, use top-level `background_image_url`
+and `background_video_url`. The optional `background.type` field selects
+which variant is shown initially (`image` or `video`). When both variants
+are provided, move the cursor to the top of the launcher to reveal the
+background selector. Existing manifests using `background.type` and
+`background.url`, or the legacy `background_url`, remain supported.
+
+Image and video formats are detected from the Google Drive response when the
+sharing URL does not expose a file extension. Video backgrounds require the
+`PyQt6-Multimedia` package.
 
 Each game is installed separately under `%LOCALAPPDATA%\\TeamLauncher\\games\\<game-id>`.
 The ZIP archive is downloaded to a temporary directory, checked against path traversal, extracted,
