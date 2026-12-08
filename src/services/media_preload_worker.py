@@ -17,14 +17,24 @@ class MediaPreloadWorker(QThread):
 
     def run(self):
         results = {
-            manifest.id: {"icon": None, "background": None}
+            manifest.id: {"icon": None, "background": None, "background_image": None, "background_video": None}
             for _entry, manifest in self.games
         }
         tasks = []
         for _entry, manifest in self.games:
             if manifest.icon_url:
                 tasks.append((manifest.id, "icon", manifest.icon_url, None, manifest.name))
-            if manifest.background_url:
+            image_url = manifest.background_image_url
+            video_url = manifest.background_video_url
+            if image_url:
+                tasks.append((
+                    manifest.id, "background_image", image_url, "image", manifest.name
+                ))
+            if video_url:
+                tasks.append((
+                    manifest.id, "background_video", video_url, "video", manifest.name
+                ))
+            if not image_url and not video_url and manifest.background_url:
                 tasks.append((
                     manifest.id, "background", manifest.background_url,
                     manifest.background_type, manifest.name
