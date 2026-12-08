@@ -11,6 +11,9 @@ else:
     RES_DIR = APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
+MASTER_MANIFEST_URL = os.environ.get("LAUNCHER_MASTER_MANIFEST_URL", "").strip()
+GAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "games")
+MEDIA_CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "media")
 DEFAULT_GAME_PATH = os.path.join(
     os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "lake_of_souls")
 
