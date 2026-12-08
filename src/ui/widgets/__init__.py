@@ -10,9 +10,9 @@ from config import (
     SPARK_SIZE,
     SPARK_RATE,
 )
-from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer
+from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene
+from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QStylePainter, QStyleOptionButton, QStyle
 class DragMixin:
     """Перетаскивание безрамочного окна за любое место."""
     drag_position = None
@@ -175,6 +175,86 @@ class GlassButton(QPushButton):
                        Qt.AlignmentFlag.AlignVCenter
                        | Qt.AlignmentFlag.AlignLeft, text)
         p.end()
+
+
+
+class GameSwitchButton(QPushButton):
+    """Кнопка выбора игры с плавным hover/selected-состоянием.
+
+    Вокруг основной области зарезервировано место для увеличения и контура:
+    это не даёт Qt обрезать отрисовку по границам самого виджета.
+    """
+
+    BUTTON_SIZE = 76
+    CANVAS_PADDING = 6
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(self.BUTTON_SIZE + self.CANVAS_PADDING * 2,
+                          self.BUTTON_SIZE + self.CANVAS_PADDING * 2)
+        self._visual_progress = 0.0
+        self._animation = QVariantAnimation(self)
+        self._animation.setDuration(180)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._animation.valueChanged.connect(self._set_visual_progress)
+        self.toggled.connect(self._update_visual_state)
+
+    def _button_rect(self):
+        pad = self.CANVAS_PADDING
+        return QRect(pad, pad, self.BUTTON_SIZE, self.BUTTON_SIZE)
+
+    def _set_visual_progress(self, value):
+        self._visual_progress = float(value)
+        self.update()
+
+    def _update_visual_state(self, *_):
+        target = 1.0 if (self.underMouse() or self.isChecked()) else 0.0
+        self._animation.stop()
+        self._animation.setStartValue(self._visual_progress)
+        self._animation.setEndValue(target)
+        self._animation.start()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self._update_visual_state()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._update_visual_state()
+
+    def paintEvent(self, event):
+        progress = self._visual_progress
+        button_rect = self._button_rect()
+        center = QPointF(self.rect().center())
+
+        painter = QStylePainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(center)
+        scale = 1.0 + 0.075 * progress
+        painter.scale(scale, scale)
+        painter.translate(-center)
+
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.rect = button_rect
+        painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
+        painter.end()
+
+        if progress > 0.001:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            color = (QColor(255, 255, 255) if self.isChecked()
+                     else QColor(185, 190, 198))
+            color.setAlphaF(progress)
+            p.setPen(QPen(color, 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            # Контур вынесен за кнопку на 3 px, но остаётся в пределах
+            # увеличенного холста виджета.
+            outline = QRectF(button_rect).adjusted(-3, -3, 3, 3)
+            p.drawRoundedRect(outline, 15, 15)
+            p.end()
 
 
 class Spark:

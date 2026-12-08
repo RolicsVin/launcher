@@ -1,8 +1,8 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
-from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -10,14 +10,15 @@ except ImportError:
     QAudioOutput = QMediaPlayer = QVideoWidget = None
 from BlurWindow.blurWindow import blur
 from config import *
-from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
+from infrastructure.windows import round_window_corners, rounded_pixmap, open_link
 from services.launcher_services import GameService, SettingsRepository
 from core import LauncherState
-from ui.widgets import DragMixin, GlassButton, SparksOverlay
+from ui.widgets import DragMixin, GlassButton, GameSwitchButton, SparksOverlay
 from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
 from services.media_preload_worker import MediaPreloadWorker
 from services.archive_worker import ArchiveInstallWorker
+from services.integrity_worker import IntegrityCheckWorker
 from services.media_cache import MediaCache
 from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
 log = logging.getLogger("launcher")
@@ -25,7 +26,12 @@ log = logging.getLogger("launcher")
 class Launcher(DragMixin, QMainWindow):
     def __init__(self):
         super().__init__()
+        self._window_animation = None
+        self._has_shown = False
+        self._close_after_fade = False
+        self._minimize_after_fade = False
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.setWindowOpacity(0.0)
         # Если blur не виден, раскомментируйте строку ниже:
         # self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(
@@ -36,7 +42,7 @@ class Launcher(DragMixin, QMainWindow):
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
         self.settings_window = None
-        self.ui_font = load_font(resource("assets", "fonts", "Constantine.ttf"), 15)
+        self.ui_font = QFont("Arial", 15)
 
         self.catalog_worker = None
         self.media_preload_worker = None
@@ -44,6 +50,8 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
+        self.integrity_worker = None
+        self.integrity_progress = None
         self.catalog_games = []
         self.game_buttons = {}
         self.current_manifest = None
@@ -100,11 +108,24 @@ class Launcher(DragMixin, QMainWindow):
 
         # Кнопки действий для выбранной игры.
         self.play_button = self._glass_button(
-            "Играть", ACTION_SIZE, ACTION_POS, handler=self.play_game)
+            "Играть", ACTION_SIZE, ACTION_POS,
+            handler=self.play_game, radius=15)
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
-        self._state_buttons = (self.play_button, self.load_game)
+        # Компактная кнопка меню расположена поверх правого края «Играть».
+        options_x = ACTION_POS[0] + ACTION_SIZE[0] - 44
+        self.options_button = self._glass_button(
+            "•••", (44, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
+            icon_size=None, handler=self.open_game_options, radius=15)
+        self.options_button.setToolTip("Дополнительные действия")
+        self.options_button.set_colors(
+            tint=QColor(80, 80, 80, 150),
+            border=QColor(220, 225, 235, 180),
+            text_color=QColor(255, 255, 255),
+        )
+        self._create_game_options_menu()
+        self._state_buttons = (self.play_button, self.load_game, self.options_button)
         for button in self._state_buttons:
             button.hide()
 
@@ -167,7 +188,7 @@ class Launcher(DragMixin, QMainWindow):
         bold_font.setBold(True)
         for text, icon, x, handler in (
                 ("", "settings.png", 1270, self.open_settings),
-                ("-", None, 1330, self.showMinimized),
+                ("-", None, 1330, self.minimize_with_animation),
                 ("", "close.png", 1390, self.close)):
             self._glass_button(text, (50, 50), (x, 35), icon, 50,
                                bold_font, handler)
@@ -232,10 +253,9 @@ class Launcher(DragMixin, QMainWindow):
         for entry, manifest in self.catalog_games:
             # Кнопка выбора игры отображает только иконку; название доступно
             # во всплывающей подсказке, чтобы текст не перекрывал изображение.
-            button = QPushButton(self.game_switcher)
+            button = GameSwitchButton(self.game_switcher)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
-            button.setFixedSize(76, 76)
             button.setIconSize(QSize(76, 76))
             button.setStyleSheet("""
                 QPushButton { background: rgba(255,255,255,18);
@@ -245,7 +265,6 @@ class Launcher(DragMixin, QMainWindow):
                 QPushButton:checked { background: rgba(255,255,255,75);
                     border: 1px solid rgba(255,255,255,150); }
             """)
-            button.setCheckable(True)
             self.game_buttons[manifest.id] = button
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
@@ -281,6 +300,8 @@ class Launcher(DragMixin, QMainWindow):
             self.video_player.stop()
             self.video_background.hide()
         self.main_icon.show()
+        # Фоновый QLabel не должен перекрывать кнопки после повторного show().
+        self.main_icon.lower()
         self._bg_pixmap = self._default_bg_pixmap.copy()
         self.main_icon.clear()
         self._refresh_glass_buttons_background()
@@ -327,6 +348,8 @@ class Launcher(DragMixin, QMainWindow):
             else:
                 self.main_icon.hide()
                 self.video_background.show()
+                # Видео — фон, поэтому всегда оставляем его под интерфейсом.
+                self.video_background.lower()
                 self.video_player.setSource(QUrl.fromLocalFile(background_path))
                 self.video_player.play()
         elif background_path and background_type == "image" and os.path.isfile(background_path):
@@ -334,6 +357,9 @@ class Launcher(DragMixin, QMainWindow):
                 self.video_player.stop()
                 self.video_background.hide()
             self.main_icon.show()
+            # Повторный show() поднимает QLabel в стеке дочерних виджетов.
+            # Опускаем его, чтобы фон не закрывал GlassButton.
+            self.main_icon.lower()
             pixmap = QPixmap(background_path)
             if not pixmap.isNull():
                 self._bg_pixmap = pixmap.scaled(
@@ -360,12 +386,157 @@ class Launcher(DragMixin, QMainWindow):
             self.load_game.setText("Установить")
             self.load_game.setEnabled(True)
             self.load_game.show()
-        elif installed_version != manifest.version:
-            self.load_game.setText("Обновить")
-            self.load_game.setEnabled(True)
-            self.load_game.show()
         else:
-            self.play_button.show()
+            self.options_button.show()
+            if installed_version != manifest.version:
+                self.load_game.setText("Обновить")
+                self.load_game.setEnabled(True)
+                self.load_game.show()
+            else:
+                self.play_button.show()
+
+            # Сначала основная кнопка, затем меню поверх её правого края.
+            if self.load_game.isVisible():
+                self.load_game.raise_()
+            if self.play_button.isVisible():
+                self.play_button.raise_()
+            self.options_button.raise_()
+
+    def _create_game_options_menu(self):
+        """Создаёт меню дополнительных действий для установленной игры."""
+        self.game_options_menu = QMenu(self)
+        self.game_options_menu.setStyleSheet("""
+            QMenu {
+                background-color: rgba(24, 26, 32, 245);
+                color: white;
+                border: 1px solid rgba(220, 225, 235, 90);
+                border-radius: 8px;
+                padding: 6px;
+            }
+            QMenu::item {
+                padding: 9px 18px;
+                border-radius: 5px;
+            }
+            QMenu::item:selected {
+                background-color: rgba(255, 255, 255, 35);
+            }
+            QMenu::separator {
+                height: 1px;
+                background: rgba(255, 255, 255, 45);
+                margin: 5px 8px;
+            }
+        """)
+
+        shortcut_action = QAction("Создать ярлык на рабочем столе", self)
+        shortcut_action.triggered.connect(self.create_desktop_shortcut)
+        self.game_options_menu.addAction(shortcut_action)
+
+        integrity_action = QAction("Проверить целостность файлов игры", self)
+        integrity_action.triggered.connect(self.check_game_integrity)
+        self.game_options_menu.addAction(integrity_action)
+
+        self.game_options_menu.addSeparator()
+        delete_widget_action = QWidgetAction(self.game_options_menu)
+        delete_button = QPushButton("Удалить", self.game_options_menu)
+        delete_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        delete_button.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                color: #ff5b5b;
+                border: none;
+                text-align: left;
+                padding: 9px 18px;
+            }
+            QPushButton:hover {
+                background-color: rgba(255, 91, 91, 35);
+            }
+        """)
+        delete_button.clicked.connect(self.game_options_menu.hide)
+        delete_button.clicked.connect(self.confirm_delete_game)
+        delete_widget_action.setDefaultWidget(delete_button)
+        self.game_options_menu.addAction(delete_widget_action)
+
+    def open_game_options(self):
+        if self.current_manifest is None:
+            return
+        menu_size = self.game_options_menu.sizeHint()
+        menu_pos = self.options_button.mapToGlobal(
+            QPoint(self.options_button.width(), 0))
+        self.game_options_menu.popup(
+            menu_pos - QPoint(menu_size.width(), menu_size.height()))
+
+    def create_desktop_shortcut(self):
+        """Создаёт Windows-ярлык для исполняемого файла выбранной игры."""
+        if self.current_manifest is None:
+            return
+        executable = os.path.abspath(os.path.join(
+            self.state.game_path, self.current_manifest.executable))
+        if not os.path.isfile(executable):
+            QMessageBox.warning(self, "Ярлык не создан",
+                                "Исполняемый файл игры не найден.")
+            return
+        try:
+            import win32com.client
+            shell = win32com.client.Dispatch("WScript.Shell")
+            desktop = shell.SpecialFolders("Desktop")
+            shortcut_name = "".join(
+                "_" if char in '<>:"/|?*\\\\' else char
+                for char in self.current_manifest.name
+            ).strip().rstrip(".") or "Game"
+            shortcut_path = os.path.join(desktop, f"{shortcut_name}.lnk")
+            shortcut = shell.CreateShortCut(shortcut_path)
+            shortcut.Targetpath = executable
+            shortcut.WorkingDirectory = os.path.dirname(executable)
+            shortcut.IconLocation = executable
+            shortcut.save()
+        except Exception as error:
+            log.exception("Не удалось создать ярлык игры")
+            QMessageBox.critical(self, "Ошибка создания ярлыка", str(error))
+            return
+        QMessageBox.information(self, "Ярлык создан",
+                                "Ярлык игры добавлен на рабочий стол.")
+
+    def check_game_integrity(self):
+        """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
+        if self.current_manifest is None or self.integrity_worker is not None:
+            return
+        self.integrity_progress = QProgressDialog(
+            "Скачивание архива и проверка файлов игры…", None, 0, 100, self)
+        self.integrity_progress.setWindowTitle("Проверка целостности")
+        self.integrity_progress.setWindowModality(Qt.WindowModality.WindowModal)
+        self.integrity_progress.setMinimumDuration(0)
+        self.integrity_progress.setValue(0)
+        self.integrity_progress.show()
+
+        self.integrity_worker = IntegrityCheckWorker(
+            self.current_manifest.archive_url, self.state.game_path, self)
+        self.integrity_worker.progress.connect(self.integrity_progress.setValue)
+        self.integrity_worker.completed.connect(self._on_integrity_check_done)
+        self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
+        self.integrity_worker.start()
+
+    def _on_integrity_check_done(self, success, message):
+        self.integrity_worker = None
+        if self.integrity_progress is not None:
+            self.integrity_progress.close()
+            self.integrity_progress.deleteLater()
+            self.integrity_progress = None
+        if success:
+            QMessageBox.information(self, "Проверка завершена", message)
+        else:
+            QMessageBox.warning(self, "Проблемы с файлами игры", message)
+
+    def confirm_delete_game(self):
+        if self.current_manifest is None:
+            return
+        answer = QMessageBox.question(
+            self, "Удаление игры",
+            f"Удалить игру «{self.current_manifest.name}» со всеми файлами?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self.delete_game()
 
     def _download_catalog_game(self):
         if self.archive_worker is not None or not self.current_manifest:
@@ -434,10 +605,11 @@ class Launcher(DragMixin, QMainWindow):
             button.set_background(self._bg_pixmap, self.main_icon.pos())
 
     def _glass_button(self, text, size, pos, icon=None, icon_size=35,
-                      font=None, handler=None) -> GlassButton:
+                      font=None, handler=None, radius=30) -> GlassButton:
         """Создаёт стеклянную кнопку на общем размытом фоне."""
         button = GlassButton(
             text, self._bg_pixmap, self.main_icon.pos(), parent=self,
+            radius=radius,
             icon=resource("assets", "icons", icon) if icon else None,
             icon_size=icon_size)
         button.resize(*size)
@@ -478,8 +650,10 @@ class Launcher(DragMixin, QMainWindow):
         try:
             self.game_service.remove(self.state.game_path)
             log.info("Игра удалена")
+            self._update_catalog_buttons()
         except OSError as error:
             log.exception("Не удалось удалить игру: %s", error)
+            QMessageBox.critical(self, "Ошибка удаления", str(error))
 
     def save_settings(self):
         self.settings_repository.save({
@@ -514,6 +688,52 @@ class Launcher(DragMixin, QMainWindow):
         self.settings_window.activateWindow()
 
     # --- события окна ---
+    def _animate_window_opacity(self, target, on_finished=None):
+        """Плавно меняет прозрачность всего окна."""
+        if self._window_animation is not None:
+            self._window_animation.stop()
+            self._window_animation.deleteLater()
+
+        animation = QPropertyAnimation(self, b"windowOpacity", self)
+        animation.setDuration(260)
+        animation.setStartValue(self.windowOpacity())
+        animation.setEndValue(target)
+        animation.setEasingCurve(
+            QEasingCurve.Type.OutCubic if target > self.windowOpacity()
+            else QEasingCurve.Type.InCubic
+        )
+        self._window_animation = animation
+
+        def finish():
+            if self._window_animation is animation:
+                self._window_animation = None
+            animation.deleteLater()
+            if on_finished is not None:
+                on_finished()
+
+        animation.finished.connect(finish)
+        animation.start()
+
+    def minimize_with_animation(self):
+        """Сначала скрывает окно, затем сворачивает его в панель задач."""
+        if self.isMinimized() or self._minimize_after_fade:
+            return
+        self._minimize_after_fade = True
+
+        def minimize():
+            self._minimize_after_fade = False
+            self.showMinimized()
+
+        self._animate_window_opacity(0.0, minimize)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # При восстановлении окно уже имеет нулевую прозрачность,
+            # оставленную анимацией сворачивания.
+            if not self.isMinimized() and self.isVisible():
+                self._animate_window_opacity(1.0)
+
     def paintEvent(self, event):
         # боковое меню
         painter = QPainter(self)
@@ -527,8 +747,24 @@ class Launcher(DragMixin, QMainWindow):
         super().showEvent(event)
         blur(int(self.winId()))
         round_window_corners(self)
+        if not self._has_shown:
+            self._has_shown = True
+            self._animate_window_opacity(1.0)
 
     def closeEvent(self, event):
+        if not self._close_after_fade:
+            event.ignore()
+
+            def close_after_fade():
+                self._close_after_fade = True
+                self.close()
+
+            self._animate_window_opacity(0.0, close_after_fade)
+            return
+
+        if self.integrity_worker is not None:
+            self.integrity_worker.requestInterruption()
+            self.integrity_worker.wait(3000)
         if self.archive_worker is not None:
             self.archive_worker.requestInterruption()
             self.archive_worker.wait(3000)
