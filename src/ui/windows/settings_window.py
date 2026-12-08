@@ -34,7 +34,7 @@ class SettingsWindow(DragMixin, QWidget):
 
         select_btn = QPushButton()
         select_btn.setFont(font)
-        select_btn.setIcon(QIcon(resource("icons", "open_folder.png")))
+        select_btn.setIcon(QIcon(resource("assets", "icons", "open_folder.png")))
         select_btn.setIconSize(QSize(30, 30))
         select_btn.clicked.connect(self.select_path)
         path_row.addWidget(select_btn)
