@@ -235,7 +235,6 @@ class Launcher(DragMixin, QMainWindow):
             button = GameSwitchButton(self.game_switcher)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
-            button.setFixedSize(76, 76)
             button.setIconSize(QSize(76, 76))
             button.setStyleSheet("""
                 QPushButton { background: rgba(255,255,255,18);
