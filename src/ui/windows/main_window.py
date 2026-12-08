@@ -210,7 +210,7 @@ class Launcher(DragMixin, QMainWindow):
             if item.widget():
                 item.widget().deleteLater()
         self.game_buttons = {}
-        for entry, manifest in games:
+        for entry, manifest in self.catalog_games:
             # Кнопка выбора игры отображает только иконку; название доступно
             # во всплывающей подсказке, чтобы текст не перекрывал изображение.
             button = QPushButton(self.game_switcher)
@@ -234,12 +234,12 @@ class Launcher(DragMixin, QMainWindow):
             self.game_switcher_layout.addWidget(button)
         self.game_switcher_layout.addStretch(1)
 
-        for _entry, manifest in games:
+        for _entry, manifest in self.catalog_games:
             cached = self.preloaded_media.get(manifest.id, {})
             self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type)
 
-        if games:
-            self._select_catalog_game(games[0], self.game_buttons.get(games[0][1].id))
+        if self.catalog_games:
+            self._select_catalog_game(self.catalog_games[0], self.game_buttons.get(self.catalog_games[0][1].id))
         self.show()
 
     def _select_catalog_game(self, item, button=None):
