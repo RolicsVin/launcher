@@ -409,7 +409,8 @@ class Launcher(DragMixin, QMainWindow):
                 self.main_icon.hide()
                 self.video_background.show()
                 # Видео — фон, поэтому всегда оставляем его под интерфейсом.
-                self.video_background.lower()                self.video_player.setSource(QUrl.fromLocalFile(background_path))
+                self.video_background.lower()
+                self.video_player.setSource(QUrl.fromLocalFile(background_path))
                 self.video_player.play()
         elif background_path and background_type == "image" and os.path.isfile(background_path):
             self._begin_background_transition()
@@ -608,7 +609,9 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game.setText("Скачиваем 0%")
         self.archive_worker = ArchiveInstallWorker(
             manifest.archive_url, self.archive_install_path, parent=self)
-        self.archive_worker.progress.connect(            lambda value: self.load_game.setText(f"Скачиваем {value}%"))
+        self.archive_worker.progress.connect(
+            lambda value: self.load_game.setText(f"Скачиваем {value}%")
+        )
         self.archive_worker.done.connect(self._on_catalog_install_done)
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
         self.archive_worker.finished.connect(self.archive_worker.deleteLater)
