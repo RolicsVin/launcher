@@ -113,11 +113,18 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
-        options_x = ACTION_POS[0] + ACTION_SIZE[0] + 8
+        # Кнопка меню расположена слева от основной кнопки,
+        # чтобы не упираться в правый край окна.
+        options_x = ACTION_POS[0] - 52
         self.options_button = self._glass_button(
-            "⋮", (36, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
-            icon_size=24, handler=self.open_game_options)
+            "•••", (44, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
+            icon_size=None, handler=self.open_game_options)
         self.options_button.setToolTip("Дополнительные действия")
+        self.options_button.set_colors(
+            tint=QColor(80, 80, 80, 150),
+            border=QColor(220, 225, 235, 180),
+            text_color=QColor(255, 255, 255),
+        )
         self._create_game_options_menu()
         self._state_buttons = (self.play_button, self.load_game, self.options_button)
         for button in self._state_buttons:
@@ -375,6 +382,7 @@ class Launcher(DragMixin, QMainWindow):
             self.load_game.show()
         else:
             self.options_button.show()
+            self.options_button.raise_()
             if installed_version != manifest.version:
                 self.load_game.setText("Обновить")
                 self.load_game.setEnabled(True)
