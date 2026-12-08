@@ -198,7 +198,8 @@ class Launcher(DragMixin, QMainWindow):
         sidebar_logo_pixmap = QPixmap(
             resource("assets", "images", "logo.png")
         )
-        if not sidebar_logo_pixmap.isNull():            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
+        if not sidebar_logo_pixmap.isNull():
+            sidebar_logo_pixmap = sidebar_logo_pixmap.scaled(
                 64, 64, Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
