@@ -156,7 +156,7 @@ class Launcher(DragMixin, QMainWindow):
 
         self.social_panel.adjustSize()
         self.social_panel.move(
-            WINDOW_W - self.social_panel.width() - 24,
+            WINDOW_W - self.social_panel.width() - 35,
             (WINDOW_H - self.social_panel.height()) // 2,
         )
 
