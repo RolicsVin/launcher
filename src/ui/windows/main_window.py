@@ -12,11 +12,16 @@ from services.launcher_services import InstallationService, GameService, Setting
 from core import Game, LauncherState, InstallationStatus
 from ui.widgets import DragMixin, GlassButton, SparksOverlay
 from ui.windows.settings_window import SettingsWindow
+from services.catalog_worker import CatalogWorker
+from services.archive_worker import ArchiveInstallWorker
+from services.media_cache import MediaCache
+from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
 log = logging.getLogger("launcher")
 
 class Launcher(DragMixin, QMainWindow):
     # сигнал из фонового потока проверки версии
     remote_version_ready = pyqtSignal(str)
+    media_ready = pyqtSignal(str, str, str)
 
     def __init__(self):
         super().__init__()
@@ -37,6 +42,12 @@ class Launcher(DragMixin, QMainWindow):
         self.ui_font = load_font(resource("Constantine.ttf"), 15)
 
         self.remote_version_ready.connect(self._on_remote_version)
+        self.media_ready.connect(self._apply_game_media)
+        self.catalog_worker = None
+        self.archive_worker = None
+        self.catalog_games = []
+        self.current_manifest = None
+        self.media_cache = MediaCache(MEDIA_CACHE_DIR)
 
         self.init_ui()
 
@@ -47,6 +58,7 @@ class Launcher(DragMixin, QMainWindow):
 
         self.load_settings()
         self.update_button()
+        self._init_game_catalog()
         self.show()
 
     # --- интерфейс ---
@@ -152,6 +164,146 @@ class Launcher(DragMixin, QMainWindow):
             self._glass_button(text, (50, 50), (x, 35), icon, 50,
                                bold_font, handler)
 
+        # Игры из общего манифеста отображаются в чёрной левой панели.
+        self.game_switcher = QWidget(self)
+        self.game_switcher.setGeometry(38, 42, 124, 700)
+        self.game_switcher.setStyleSheet("background: transparent;")
+        self.game_switcher_layout = QVBoxLayout(self.game_switcher)
+        self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
+        self.game_switcher_layout.setSpacing(10)
+        self.game_switcher_layout.addStretch(1)
+        self.game_switcher.show()
+
+    def _init_game_catalog(self):
+        """Загружает общий каталог и манифесты игр в фоновом потоке."""
+        if not MASTER_MANIFEST_URL:
+            log.info("Общий манифест не настроен: задайте LAUNCHER_MASTER_MANIFEST_URL")
+            return
+        self.catalog_worker = CatalogWorker(MASTER_MANIFEST_URL, self)
+        self.catalog_worker.loaded.connect(self._on_catalog_loaded)
+        self.catalog_worker.failed.connect(lambda error: log.error("Каталог игр: %s", error))
+        self.catalog_worker.start()
+
+    def _on_catalog_loaded(self, games):
+        self.catalog_games = games
+        while self.game_switcher_layout.count():
+            item = self.game_switcher_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        for entry, manifest in games:
+            button = QPushButton(entry.name, self.game_switcher)
+            button.setToolTip(entry.name)
+            button.setFixedSize(112, 76)
+            button.setIconSize(QSize(48, 48))
+            button.setStyleSheet("""
+                QPushButton { color: white; background: rgba(255,255,255,18);
+                    border: 1px solid rgba(255,255,255,45); border-radius: 12px;
+                    padding: 5px; font-size: 10px; }
+                QPushButton:hover { background: rgba(255,255,255,55); }
+                QPushButton:checked { background: rgba(255,255,255,75);
+                    border: 1px solid rgba(255,255,255,150); }
+            """)
+            button.setCheckable(True)
+            button.clicked.connect(
+                lambda checked=False, item=(entry, manifest), target=button:
+                    self._select_catalog_game(item, target))
+            self.game_switcher_layout.addWidget(button)
+        self.game_switcher_layout.addStretch(1)
+        if games:
+            self._select_catalog_game(games[0], self.game_switcher_layout.itemAt(0).widget())
+
+    def _select_catalog_game(self, item, button=None):
+        entry, manifest = item
+        self.current_manifest = manifest
+        for index in range(self.game_switcher_layout.count()):
+            widget = self.game_switcher_layout.itemAt(index).widget()
+            if widget:
+                widget.setChecked(widget is button)
+        self.game = Game(manifest.name, manifest.executable, "")
+        self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
+        self.state.remote_version = manifest.version
+        self.update_button()
+
+        def media_task():
+            try:
+                icon_path = self.media_cache.get(manifest.icon_url) if manifest.icon_url else None
+                background_path = self.media_cache.get(manifest.background_url) if manifest.background_url else None
+                self.media_ready.emit(icon_path or "", background_path or "", manifest.background_type)
+            except Exception as error:
+                log.warning("Не удалось загрузить медиа игры %s: %s", manifest.name, error)
+        threading.Thread(target=media_task, daemon=True).start()
+
+    def _apply_game_media(self, icon_path, background_path, background_type):
+        if icon_path and os.path.isfile(icon_path):
+            for index in range(self.game_switcher_layout.count()):
+                button = self.game_switcher_layout.itemAt(index).widget()
+                if button and button.text() == self.current_manifest.name:
+                    button.setIcon(QIcon(icon_path))
+        if background_path and background_type == "image" and os.path.isfile(background_path):
+            pixmap = QPixmap(background_path)
+            if not pixmap.isNull():
+                self._bg_pixmap = pixmap.scaled(
+                    CONTENT_W, CONTENT_H, Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation)
+                self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+
+    def _update_catalog_buttons(self):
+        manifest = self.current_manifest
+        if not manifest:
+            return
+        for button in self._state_buttons:
+            button.hide()
+        executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
+        version_file = os.path.join(self.state.game_path, ".launcher-version")
+        installed_version = ""
+        try:
+            with open(version_file, encoding="utf-8") as stream:
+                installed_version = stream.read().strip()
+        except OSError:
+            pass
+        if not executable or not os.path.isfile(executable):
+            self.load_game.setText("Установить")
+            self.load_game.setEnabled(True)
+            self.load_game.show()
+        elif installed_version != manifest.version:
+            self.load_game.setText("Обновить")
+            self.load_game.setEnabled(True)
+            self.load_game.show()
+        else:
+            self.play_button.show()
+
+    def _download_catalog_game(self):
+        if self.archive_worker is not None or not self.current_manifest:
+            return
+        manifest = self.current_manifest
+        self.load_game.setEnabled(False)
+        self.load_game.setText("Скачиваем 0%")
+        self.archive_worker = ArchiveInstallWorker(
+            manifest.archive_url, self.state.game_path, parent=self)
+        self.archive_worker.progress.connect(
+            lambda value: self.load_game.setText(f"Скачиваем {value}%"))
+        self.archive_worker.done.connect(self._on_catalog_install_done)
+        self.archive_worker.failed.connect(self._on_catalog_install_failed)
+        self.archive_worker.finished.connect(self.archive_worker.deleteLater)
+        self.archive_worker.start()
+
+    def _on_catalog_install_done(self):
+        try:
+            os.makedirs(self.state.game_path, exist_ok=True)
+            with open(os.path.join(self.state.game_path, ".launcher-version"), "w", encoding="utf-8") as stream:
+                stream.write(self.current_manifest.version)
+        except OSError as error:
+            log.error("Не удалось сохранить версию игры: %s", error)
+        self.archive_worker = None
+        self._update_catalog_buttons()
+
+    def _on_catalog_install_failed(self, error):
+        log.error("Ошибка установки игры: %s", error)
+        self.archive_worker = None
+        self.load_game.setEnabled(True)
+        self.load_game.setText("Повторить")
+        self.load_game.show()
+
     def _update_logo_parallax(self):
         """Плавно сдвигает лого в сторону курсора."""
         if not self.isVisible() or self.isMinimized():
@@ -190,6 +342,9 @@ class Launcher(DragMixin, QMainWindow):
     # --- состояние кнопок ---
     def update_button(self):
         """Отображает действие, соответствующее фактическому состоянию установки."""
+        if self.current_manifest is not None:
+            self._update_catalog_buttons()
+            return
         for button in self._state_buttons:
             button.hide()
 
@@ -219,6 +374,8 @@ class Launcher(DragMixin, QMainWindow):
         threading.Thread(target=task, daemon=True).start()
 
     def _on_remote_version(self, remote_version: str):
+        if self.current_manifest is not None:
+            return
         log.info("Версии: %s (локальная), %s (на сервере)",
                  self.state.local_version, remote_version)
         self.state.remote_version = remote_version
@@ -230,7 +387,7 @@ class Launcher(DragMixin, QMainWindow):
 
     # --- действия ---
     def play_game(self):
-        executable = os.path.join(self.state.game_path, self.game.executable_name)
+        executable = os.path.join(self.state.game_path, self.current_manifest.executable if self.current_manifest else self.game.executable_name)
         try:
             self.game_service.launch(executable)
         except OSError as error:
@@ -240,7 +397,10 @@ class Launcher(DragMixin, QMainWindow):
             self.close()
 
     def download_game(self):
-        """Скачивает (или обновляет) игру в фоне."""
+        """Скачивает (или обновляет) выбранную игру в фоне."""
+        if self.current_manifest is not None:
+            self._download_catalog_game()
+            return
         if self.download_worker is not None:
             return
 
@@ -341,4 +501,10 @@ class Launcher(DragMixin, QMainWindow):
         if self.download_worker is not None:
             self.download_worker.requestInterruption()
             self.download_worker.wait(3000)
+        if self.archive_worker is not None:
+            self.archive_worker.requestInterruption()
+            self.archive_worker.wait(3000)
+        if self.catalog_worker is not None:
+            self.catalog_worker.requestInterruption()
+            self.catalog_worker.wait(3000)
         super().closeEvent(event)
