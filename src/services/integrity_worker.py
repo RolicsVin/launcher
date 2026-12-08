@@ -71,13 +71,13 @@ class IntegrityCheckWorker(QThread):
                         self.progress.emit(65 + int((index + 1) / len(files) * 35))
 
                     if mismatches:
-                        preview = "\\n".join(mismatches[:10])
+                        preview = "\n".join(mismatches[:10])
                         remaining = len(mismatches) - 10
                         if remaining > 0:
-                            preview += f"\\n…и ещё {remaining}"
+                            preview += f"\n…и ещё {remaining}"
                         self.completed.emit(
                             False,
-                            f"Обнаружено проблем: {len(mismatches)}\\n\\n{preview}\\n\\n"
+                            f"Обнаружено проблем: {len(mismatches)}\n\n{preview}\n\n"
                             "Переустановите игру, чтобы восстановить файлы."
                         )
                     else:
@@ -86,4 +86,4 @@ class IntegrityCheckWorker(QThread):
                             "Все файлы игры совпадают с файлами в актуальном архиве."
                         )
         except Exception as error:
-            self.completed.emit(False, f"Не удалось проверить файлы игры:\\n{error}")
+            self.completed.emit(False, f"Не удалось проверить файлы игры:\n{error}")
