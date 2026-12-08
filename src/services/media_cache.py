@@ -1,6 +1,7 @@
 """Downloads remote game icons and backgrounds into a local cache."""
 import hashlib
 import os
+from email.message import Message
 from urllib.parse import urlparse
 
 import requests
@@ -34,7 +35,14 @@ class MediaCache:
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
         if "text/html" in content_type:
             raise RuntimeError("Google Drive вернул HTML вместо медиафайла")
-        suffix = suffix or _CONTENT_SUFFIXES.get(content_type, ".mp4" if expected_type == "video" else ".png")
+        if not suffix:
+            disposition = Message()
+            disposition["content-disposition"] = response.headers.get("Content-Disposition", "")
+            filename = disposition.get_filename() or ""
+            filename_suffix = os.path.splitext(filename)[1].lower()
+            allowed = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".mp4", ".webm"}
+            suffix = filename_suffix if filename_suffix in allowed else _CONTENT_SUFFIXES.get(
+                content_type, ".mp4" if expected_type == "video" else ".png")
         path = os.path.join(self.cache_dir, key + suffix)
         if os.path.isfile(path) and os.path.getsize(path):
             response.close()
