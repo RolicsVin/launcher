@@ -2,7 +2,7 @@
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -283,7 +283,6 @@ class Launcher(DragMixin, QMainWindow):
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
         self.current_manifest = manifest
-        self._reset_game_background()
         for index in range(self.game_switcher_layout.count()):
             widget = self.game_switcher_layout.itemAt(index).widget()
             if widget:
@@ -294,6 +293,54 @@ class Launcher(DragMixin, QMainWindow):
 
         cached = self.preloaded_media.get(manifest.id, {})
         self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type)
+
+    def _begin_background_transition(self):
+        """Плавно убирает предыдущий фон, открывая уже загруженный новый."""
+        old_pixmap = self._bg_pixmap
+        if old_pixmap.isNull():
+            return
+
+        # Убираем незавершённый предыдущий переход, если пользователь быстро
+        # переключает игры несколько раз подряд.
+        previous = getattr(self, "_background_transition", None)
+        if previous is not None:
+            previous.stop()
+            previous.deleteLater()
+        previous_label = getattr(self, "_background_transition_label", None)
+        if previous_label is not None:
+            previous_label.hide()
+            previous_label.deleteLater()
+
+        overlay = QLabel(self)
+        overlay.setGeometry(self.main_icon.geometry())
+        overlay.setPixmap(rounded_pixmap(old_pixmap, 16))
+        overlay.setScaledContents(False)
+        opacity = QGraphicsOpacityEffect(overlay)
+        opacity.setOpacity(1.0)
+        overlay.setGraphicsEffect(opacity)
+        overlay.lower()
+        self.main_icon.lower()
+        overlay.show()
+        self._background_transition_label = overlay
+
+        animation = QPropertyAnimation(opacity, b"opacity", self)
+        animation.setDuration(500)
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def finish():
+            if self._background_transition_label is overlay:
+                self._background_transition_label = None
+            overlay.hide()
+            overlay.deleteLater()
+            if self._background_transition is animation:
+                self._background_transition = None
+            animation.deleteLater()
+
+        animation.finished.connect(finish)
+        self._background_transition = animation
+        animation.start()
 
     def _reset_game_background(self):
         if self.video_player is not None:
@@ -343,6 +390,7 @@ class Launcher(DragMixin, QMainWindow):
         if self.current_manifest is None or self.current_manifest.id != game_id:
             return
         if background_path and background_type == "video" and os.path.isfile(background_path):
+            self._begin_background_transition()
             if self.video_player is None:
                 log.warning("Для видеофонов установите PyQt6-Multimedia")
             else:
@@ -353,6 +401,7 @@ class Launcher(DragMixin, QMainWindow):
                 self.video_player.setSource(QUrl.fromLocalFile(background_path))
                 self.video_player.play()
         elif background_path and background_type == "image" and os.path.isfile(background_path):
+            self._begin_background_transition()
             if self.video_player is not None:
                 self.video_player.stop()
                 self.video_background.hide()
