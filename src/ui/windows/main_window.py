@@ -36,7 +36,7 @@ class Launcher(DragMixin, QMainWindow):
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
         self.settings_window = None
-        self.ui_font = load_font(resource("Constantine.ttf"), 15)
+        self.ui_font = load_font(resource("assets", "fonts", "Constantine.ttf"), 15)
 
         self.catalog_worker = None
         self.media_preload_worker = None
@@ -146,7 +146,7 @@ class Launcher(DragMixin, QMainWindow):
             button.setObjectName(f"social_{name.lower()}")
             button.setToolTip(name)
             button.setFixedSize(36, 36)
-            button.setIcon(QIcon(resource(icon)))
+            button.setIcon(QIcon(resource("assets", "icons", icon)))
             button.setIconSize(QSize(24, 24))
             button.clicked.connect(
                 lambda _=False, url=link: open_link(url)
@@ -409,7 +409,7 @@ class Launcher(DragMixin, QMainWindow):
         """Создаёт стеклянную кнопку на общем размытом фоне."""
         button = GlassButton(
             text, self._bg_pixmap, self.main_icon.pos(), parent=self,
-            icon=resource("icons", icon) if icon else None,
+            icon=resource("assets", "icons", icon) if icon else None,
             icon_size=icon_size)
         button.resize(*size)
         button.move(*pos)
