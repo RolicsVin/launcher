@@ -109,7 +109,7 @@ class Launcher(DragMixin, QMainWindow):
         # Кнопки действий для выбранной игры.
         self.play_button = self._glass_button(
             "Играть", ACTION_SIZE, ACTION_POS,
-            handler=self.play_game)
+            handler=self.play_game, radius=15)
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
