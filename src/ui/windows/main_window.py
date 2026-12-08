@@ -1,5 +1,5 @@
 """Main launcher window and UI event orchestration."""
-import ctypes, logging, os, threading
+import ctypes, logging, os
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
@@ -23,8 +23,6 @@ from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
 log = logging.getLogger("launcher")
 
 class Launcher(DragMixin, QMainWindow):
-    media_ready = pyqtSignal(str, str, str, str)
-
     def __init__(self):
         super().__init__()
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
@@ -40,7 +38,6 @@ class Launcher(DragMixin, QMainWindow):
         self.settings_window = None
         self.ui_font = load_font(resource("Constantine.ttf"), 15)
 
-        self.media_ready.connect(self._apply_game_media)
         self.catalog_worker = None
         self.media_preload_worker = None
         self.preloaded_media = {}
@@ -256,15 +253,6 @@ class Launcher(DragMixin, QMainWindow):
 
         cached = self.preloaded_media.get(manifest.id, {})
         self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type)
-
-    def _load_game_icon(self, game_id, game_name, icon_url):
-        """Скачивает иконку игры независимо от того, выбрана ли она сейчас."""
-        try:
-            icon_path = self.media_cache.get(icon_url)
-            if icon_path:
-                self.media_ready.emit(game_id, icon_path, "", "image")
-        except Exception as error:
-            log.warning("Не удалось загрузить иконку игры %s: %s", game_name, error)
 
     def _reset_game_background(self):
         if self.video_player is not None:
