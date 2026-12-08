@@ -84,7 +84,10 @@ class CatalogWorker(QThread):
                 )
             if self.isInterruptionRequested():
                 return
-            self._save_cache(games)
+            try:
+                self._save_cache(games)
+            except OSError as cache_error:
+                log.warning("Не удалось сохранить кеш каталога: %s", cache_error)
             self.loaded.emit(games)
         except Exception as exc:
             self.failed.emit(str(exc))
