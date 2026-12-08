@@ -20,7 +20,7 @@ from services.media_preload_worker import MediaPreloadWorker
 from services.archive_worker import ArchiveInstallWorker
 from services.integrity_worker import IntegrityCheckWorker
 from services.media_cache import MediaCache
-from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
+from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR, CATALOG_CACHE_PATH
 log = logging.getLogger("launcher")
 
 class Launcher(DragMixin, QMainWindow):
@@ -224,11 +224,10 @@ class Launcher(DragMixin, QMainWindow):
 
     def _init_game_catalog(self):
         """Загружает общий каталог и манифесты игр в фоновом потоке."""
-        if not MASTER_MANIFEST_URL:
-            log.info("Общий манифест не настроен: задайте MASTER_MANIFEST_URL в src/config.py")
-            self.show()
-            return
-        self.catalog_worker = CatalogWorker(MASTER_MANIFEST_URL, self)
+        self.catalog_worker = CatalogWorker(
+            MASTER_MANIFEST_URL, CATALOG_CACHE_PATH, self
+        )
+        self.catalog_worker.cached_loaded.connect(self._on_catalog_loaded)
         self.catalog_worker.loaded.connect(self._on_catalog_loaded)
         self.catalog_worker.failed.connect(self._on_catalog_failed)
         self.catalog_worker.start()
@@ -444,23 +443,20 @@ class Launcher(DragMixin, QMainWindow):
         except OSError:
             pass
         if not executable or not os.path.isfile(executable):
+            self.update_game_action.setVisible(False)
             self.load_game.setText("Установить")
             self.load_game.setEnabled(True)
             self.load_game.show()
+            self.load_game.raise_()
         else:
+            # Установленную игру можно запускать даже при несовпадении версий
+            # или отсутствии сети. Обновление вынесено в меню.
             self.options_button.show()
-            if installed_version != manifest.version:
-                self.load_game.setText("Обновить")
-                self.load_game.setEnabled(True)
-                self.load_game.show()
-            else:
-                self.play_button.show()
-
-            # Сначала основная кнопка, затем меню поверх её правого края.
-            if self.load_game.isVisible():
-                self.load_game.raise_()
-            if self.play_button.isVisible():
-                self.play_button.raise_()
+            self.play_button.show()
+            self.update_game_action.setVisible(
+                bool(installed_version) and installed_version != manifest.version
+            )
+            self.play_button.raise_()
             self.options_button.raise_()
 
     def _create_game_options_menu(self):
@@ -487,6 +483,11 @@ class Launcher(DragMixin, QMainWindow):
                 margin: 5px 8px;
             }
         """)
+
+        self.update_game_action = QAction("Обновить игру", self)
+        self.update_game_action.triggered.connect(self.download_game)
+        self.update_game_action.setVisible(False)
+        self.game_options_menu.addAction(self.update_game_action)
 
         shortcut_action = QAction("Создать ярлык на рабочем столе", self)
         shortcut_action.triggered.connect(self.create_desktop_shortcut)
