@@ -293,13 +293,13 @@ class Launcher(DragMixin, QMainWindow):
         entry, manifest = item
         self.current_manifest = manifest
         self.last_game_id = manifest.id
-        self.save_settings()
         for index in range(self.game_switcher_layout.count()):
             widget = self.game_switcher_layout.itemAt(index).widget()
             if widget:
                 widget.setChecked(widget is button)
         self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
         self.state.remote_version = manifest.version
+        self.save_settings()
         self.update_button()
 
         cached = self.preloaded_media.get(manifest.id, {})
