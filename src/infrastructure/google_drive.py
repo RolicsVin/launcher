@@ -1,5 +1,6 @@
 """Google Drive transport and streamed file downloads."""
 import os, re, requests
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 def drive_direct_url(share_url: str) -> str:
     """Преобразует поддерживаемые ссылки на файлы в прямые URL."""
     if not isinstance(share_url, str) or not share_url.strip():
