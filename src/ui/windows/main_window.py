@@ -13,7 +13,7 @@ from config import *
 from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
 from services.launcher_services import GameService, SettingsRepository
 from core import LauncherState
-from ui.widgets import DragMixin, GlassButton, SparksOverlay
+from ui.widgets import DragMixin, GlassButton, GameSwitchButton, SparksOverlay
 from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
 from services.media_preload_worker import MediaPreloadWorker
@@ -232,7 +232,7 @@ class Launcher(DragMixin, QMainWindow):
         for entry, manifest in self.catalog_games:
             # Кнопка выбора игры отображает только иконку; название доступно
             # во всплывающей подсказке, чтобы текст не перекрывал изображение.
-            button = QPushButton(self.game_switcher)
+            button = GameSwitchButton(self.game_switcher)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
             button.setFixedSize(76, 76)
@@ -245,7 +245,6 @@ class Launcher(DragMixin, QMainWindow):
                 QPushButton:checked { background: rgba(255,255,255,75);
                     border: 1px solid rgba(255,255,255,150); }
             """)
-            button.setCheckable(True)
             self.game_buttons[manifest.id] = button
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
