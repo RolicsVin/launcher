@@ -104,11 +104,15 @@ class Launcher(DragMixin, QMainWindow):
         # self.sparks.setGeometry(self.main_icon.geometry())
 
         # Кнопки действий для выбранной игры.
+        # Уменьшаем шрифт у всех состояний этих кнопок в 1,5 раза.
+        action_font = QFont(self.ui_font)
+        action_font.setPointSizeF(self.ui_font.pointSizeF() / 1.5)
         self.play_button = self._glass_button(
-            "Играть", ACTION_SIZE, ACTION_POS, handler=self.play_game)
+            "Играть", ACTION_SIZE, ACTION_POS,
+            font=action_font, handler=self.play_game)
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
-            handler=self.download_game)
+            font=action_font, handler=self.download_game)
         self._state_buttons = (self.play_button, self.load_game)
         for button in self._state_buttons:
             button.hide()
