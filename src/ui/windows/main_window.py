@@ -73,6 +73,7 @@ class Launcher(DragMixin, QMainWindow):
         # фон и логотип
         self._bg_pixmap = QPixmap(resource("bg1920x1080.png")).scaled(
             CONTENT_W, CONTENT_H)
+        self._default_bg_pixmap = self._bg_pixmap.copy()
         self.main_icon = QLabel(self)
         self.main_icon.setGeometry(CONTENT_X, 25, CONTENT_W, CONTENT_H)
         self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
@@ -233,6 +234,7 @@ class Launcher(DragMixin, QMainWindow):
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
         self.current_manifest = manifest
+        self._reset_game_background()
         for index in range(self.game_switcher_layout.count()):
             widget = self.game_switcher_layout.itemAt(index).widget()
             if widget:
@@ -250,6 +252,14 @@ class Launcher(DragMixin, QMainWindow):
             except Exception as error:
                 log.warning("Не удалось загрузить медиа игры %s: %s", manifest.name, error)
         threading.Thread(target=media_task, daemon=True).start()
+
+    def _reset_game_background(self):
+        if self.video_player is not None:
+            self.video_player.stop()
+            self.video_background.hide()
+        self.main_icon.show()
+        self._bg_pixmap = self._default_bg_pixmap.copy()
+        self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
 
     def _apply_game_media(self, game_id, icon_path, background_path, background_type):
         if self.current_manifest is None or self.current_manifest.id != game_id:
@@ -335,12 +345,14 @@ class Launcher(DragMixin, QMainWindow):
 
     def _on_catalog_install_failed(self, error):
         log.error("Ошибка установки игры: %s", error)
+        failed_game_id = self.archive_install_game.id if self.archive_install_game else None
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
-        self.load_game.setEnabled(True)
-        self.load_game.setText("Повторить")
-        self.load_game.show()
+        if self.current_manifest and self.current_manifest.id == failed_game_id:
+            self.load_game.setEnabled(True)
+            self.load_game.setText("Повторить")
+            self.load_game.show()
 
     def _update_logo_parallax(self):
         """Плавно сдвигает лого в сторону курсора."""
