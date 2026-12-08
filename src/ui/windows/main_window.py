@@ -283,7 +283,10 @@ class Launcher(DragMixin, QMainWindow):
             if not source_pixmap.isNull():
                 # Масштабируем с заполнением всей кнопки и обрезаем по её
                 # скруглённой форме, чтобы углы изображения не выступали.
-                button_size = button.size()
+                button_size: QSize = button.size()
+                # Делаем размер иконки чуть меньше, чтобы красивые стеклянные края кнопки проступали на несколько пикселей
+                button_size.setWidth(button_size.width() - 4)
+                button_size.setHeight(button_size.height() - 4)
                 scaled_pixmap = source_pixmap.scaled(
                     button_size,
                     Qt.AspectRatioMode.KeepAspectRatioByExpanding,
