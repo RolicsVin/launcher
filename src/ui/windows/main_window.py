@@ -245,7 +245,7 @@ class Launcher(DragMixin, QMainWindow):
         def media_task():
             try:
                 icon_path = self.media_cache.get(manifest.icon_url) if manifest.icon_url else None
-                background_path = self.media_cache.get(manifest.background_url) if manifest.background_url else None
+                background_path = self.media_cache.get(manifest.background_url, manifest.background_type) if manifest.background_url else None
                 self.media_ready.emit(manifest.id, icon_path or "", background_path or "", manifest.background_type)
             except Exception as error:
                 log.warning("Не удалось загрузить медиа игры %s: %s", manifest.name, error)
