@@ -26,9 +26,7 @@ py main.py
 
 ## Multi-game catalog
 
-The launcher can load a catalog and per-game manifests from Google Drive. Set the environment variable
-`LAUNCHER_MASTER_MANIFEST_URL` to the Google Drive sharing URL of the master JSON file before starting
-the launcher. The Drive file must be readable by anyone with the link.
+The launcher can load a catalog and per-game manifests from Google Drive. Paste the sharing URL of the master JSON file into `MASTER_MANIFEST_URL` in `src/config.py`. No Windows environment variable is required. The Drive file must be readable by anyone with the link.
 
 Example master manifest:
 
