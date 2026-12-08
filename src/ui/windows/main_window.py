@@ -37,6 +37,7 @@ class Launcher(DragMixin, QMainWindow):
         self.setStyleSheet(
             "Launcher { background-color: transparent; border: none; }")
         self.resize(WINDOW_W, WINDOW_H)
+        self.setMouseTracking(True)
 
         self.state = LauncherState(game_path=GAMES_DIR)
         self.game_service = GameService()
@@ -141,6 +142,45 @@ class Launcher(DragMixin, QMainWindow):
         self._state_buttons = (self.play_button, self.load_game, self.options_button)
         for button in self._state_buttons:
             button.hide()
+
+        # Переключатель появляется при наведении курсора к верхнему краю окна,
+        # если для игры доступны оба варианта фона.
+        self.background_mode_button = QPushButton("Фон: Видео ▾", self)
+        self.background_mode_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.background_mode_button.setFixedSize(150, 38)
+        self.background_mode_button.move((WINDOW_W - 150) // 2, 28)
+        self.background_mode_button.setStyleSheet("""
+            QPushButton {
+                color: white;
+                background: rgba(18, 20, 26, 190);
+                border: 1px solid rgba(220, 225, 235, 100);
+                border-radius: 10px;
+                padding: 5px 12px;
+            }
+            QPushButton:hover { background: rgba(55, 60, 72, 220); }
+        """)
+        self.background_mode_menu = QMenu(self)
+        self.background_image_action = QAction("Картинка", self)
+        self.background_video_action = QAction("Видео", self)
+        self.background_image_action.triggered.connect(
+            lambda: self._set_background_mode("image")
+        )
+        self.background_video_action.triggered.connect(
+            lambda: self._set_background_mode("video")
+        )
+        self.background_mode_menu.addAction(self.background_image_action)
+        self.background_mode_menu.addAction(self.background_video_action)
+        self.background_mode_button.clicked.connect(
+            lambda: self.background_mode_menu.popup(
+                self.background_mode_button.mapToGlobal(
+                    QPoint(0, self.background_mode_button.height())
+                )
+            )
+        )
+        self.background_mode_menu.aboutToHide.connect(
+            self._refresh_background_mode_button
+        )
+        self.background_mode_button.hide()
 
         # Панель социальных сетей.
         # Чтобы добавить новую сеть, достаточно добавить запись в social_links.
@@ -306,7 +346,9 @@ class Launcher(DragMixin, QMainWindow):
 
         for _entry, manifest in self.catalog_games:
             cached = self.preloaded_media.get(manifest.id, {})
-            self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type)
+            self._apply_game_media(manifest.id, cached.get("icon") or "", "", manifest.background_type,
+                                      cached.get("background_image") or "",
+                                      cached.get("background_video") or "")
 
         if self.catalog_games:
             # Восстанавливаем последнюю выбранную игру; если её больше нет в каталоге,
@@ -335,7 +377,9 @@ class Launcher(DragMixin, QMainWindow):
         self.update_button()
 
         cached = self.preloaded_media.get(manifest.id, {})
-        self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type)
+        self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type,
+                                  cached.get("background_image") or "",
+                                  cached.get("background_video") or "")
 
     def _begin_background_transition(self):
         """Плавно убирает предыдущий фон, открывая уже загруженный новый."""
@@ -396,17 +440,17 @@ class Launcher(DragMixin, QMainWindow):
         self.main_icon.clear()
         self._refresh_glass_buttons_background()
 
-    def _apply_game_media(self, game_id, icon_path, background_path, background_type):
+    def _apply_game_media(
+        self, game_id, icon_path, background_path, background_type,
+        image_path="", video_path=""
+    ):
         # Иконка относится к конкретной кнопке и должна обновляться даже для
         # игры, которая в данный момент не выбрана.
         button = self.game_buttons.get(game_id)
         if icon_path and os.path.isfile(icon_path) and button is not None:
             source_pixmap = QPixmap(icon_path)
             if not source_pixmap.isNull():
-                # Масштабируем с заполнением всей кнопки и обрезаем по её
-                # скруглённой форме, чтобы углы изображения не выступали.
                 button_size: QSize = button.size()
-                # Делаем размер иконки чуть меньше, чтобы красивые стеклянные края кнопки проступали на несколько пикселей
                 button_size.setWidth(button_size.width() - 4)
                 button_size.setHeight(button_size.height() - 4)
                 scaled_pixmap = source_pixmap.scaled(
@@ -421,44 +465,89 @@ class Launcher(DragMixin, QMainWindow):
                 painter = QPainter(icon_pixmap)
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing)
                 clip_path = QPainterPath()
-                clip_path.addRoundedRect(
-                    QRectF(icon_pixmap.rect()), 12, 12
-                )
+                clip_path.addRoundedRect(QRectF(icon_pixmap.rect()), 12, 12)
                 painter.setClipPath(clip_path)
                 painter.drawPixmap(-x, -y, scaled_pixmap)
                 painter.end()
                 button.setIcon(QIcon(icon_pixmap))
 
-        # Фон меняем только у текущей выбранной игры.
         if self.current_manifest is None or self.current_manifest.id != game_id:
             return
-        if background_path and background_type == "video" and os.path.isfile(background_path):
+
+        # Поддержка старого кеша, где был только один background-файл.
+        if not image_path and not video_path and background_path:
+            if background_type == "video":
+                video_path = background_path
+            else:
+                image_path = background_path
+
+        self._background_image_path = image_path
+        self._background_video_path = video_path
+        self._background_mode = (
+            background_type if (
+                (background_type == "image" and image_path)
+                or (background_type == "video" and video_path)
+            ) else ("image" if image_path else "video" if video_path else "image")
+        )
+        has_both = bool(image_path and video_path)
+        self.background_mode_button.setVisible(has_both)
+        self._set_background_mode(self._background_mode, animate=True)
+
+    def _set_background_mode(self, mode, animate=True):
+        """Переключает выбранный тип фона, если соответствующий файл загружен."""
+        if mode == "image":
+            path = getattr(self, "_background_image_path", "")
+        elif mode == "video":
+            path = getattr(self, "_background_video_path", "")
+        else:
+            return
+        if not path or not os.path.isfile(path):
+            log.warning("Фон типа %s ещё не загружен или недоступен", mode)
+            return
+
+        if animate:
             self._begin_background_transition()
+        if mode == "video":
             if self.video_player is None:
                 log.warning("Для видеофонов установите PyQt6-Multimedia")
-            else:
-                self.main_icon.hide()
-                self.video_background.show()
-                # Видео — фон, поэтому всегда оставляем его под интерфейсом.
-                self.video_background.lower()
-                self.video_player.setSource(QUrl.fromLocalFile(background_path))
-                self.video_player.play()
-        elif background_path and background_type == "image" and os.path.isfile(background_path):
-            self._begin_background_transition()
+                return
+            self.main_icon.hide()
+            self.video_background.show()
+            self.video_background.lower()
+            self.video_player.setSource(QUrl.fromLocalFile(path))
+            self.video_player.play()
+        else:
             if self.video_player is not None:
                 self.video_player.stop()
                 self.video_background.hide()
             self.main_icon.show()
-            # Повторный show() поднимает QLabel в стеке дочерних виджетов.
-            # Опускаем его, чтобы фон не закрывал GlassButton.
             self.main_icon.lower()
-            pixmap = QPixmap(background_path)
-            if not pixmap.isNull():
-                self._bg_pixmap = pixmap.scaled(
-                    CONTENT_W, CONTENT_H, Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation)
-                self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
-                self._refresh_glass_buttons_background()
+            pixmap = QPixmap(path)
+            if pixmap.isNull():
+                log.warning("Не удалось загрузить изображение фона: %s", path)
+                return
+            self._bg_pixmap = pixmap.scaled(
+                CONTENT_W, CONTENT_H, Qt.AspectRatioMode.IgnoreAspectRatio,
+                Qt.TransformationMode.SmoothTransformation)
+            self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+            self._refresh_glass_buttons_background()
+
+        self._background_mode = mode
+        self.background_mode_button.setText(
+            "Фон: Картинка ▾" if mode == "image" else "Фон: Видео ▾"
+        )
+        self.background_image_action.setEnabled(bool(self._background_image_path))
+        self.background_video_action.setEnabled(bool(self._background_video_path))
+
+    def _refresh_background_mode_button(self):
+        if not hasattr(self, "background_mode_button"):
+            return
+        has_both = bool(
+            getattr(self, "_background_image_path", "")
+            and getattr(self, "_background_video_path", "")
+        )
+        if not has_both:
+            self.background_mode_button.hide()
 
     def _update_catalog_buttons(self):
         manifest = self.current_manifest
@@ -677,6 +766,20 @@ class Launcher(DragMixin, QMainWindow):
         """Плавно сдвигает лого в сторону курсора."""
         if not self.isVisible() or self.isMinimized():
             return
+
+        # Кнопка выбора фона видна только у верхнего края окна.
+        if hasattr(self, "background_mode_button"):
+            local_cursor = self.mapFromGlobal(QCursor.pos())
+            inside_window = self.rect().contains(local_cursor)
+            near_top = inside_window and local_cursor.y() <= 125
+            has_both = bool(
+                getattr(self, "_background_image_path", "")
+                and getattr(self, "_background_video_path", "")
+            )
+            menu_open = self.background_mode_menu.isVisible()
+            self.background_mode_button.setVisible(
+                has_both and (near_top or menu_open)
+            )
 
         center = self.geometry().center()
         cursor = QCursor.pos()
