@@ -12,7 +12,7 @@ else:
 
 SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
 # Вставь сюда ссылку на общий JSON-манифест игр из Google Drive.
-MASTER_MANIFEST_URL = ""
+MASTER_MANIFEST_URL = "https://drive.google.com/file/d/19GdjIRYv0pmPzWMF26nqgsgplxF79k3T/view?usp=drive_link"
 GAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "games")
 MEDIA_CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "media")
 
