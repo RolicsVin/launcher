@@ -47,6 +47,7 @@ class Launcher(DragMixin, QMainWindow):
 
         self.catalog_worker = None
         self.media_preload_worker = None
+        self.media_preload_workers = []
         self.preloaded_media = {}
         self.archive_worker = None
         self.archive_install_game = None
@@ -244,9 +245,23 @@ class Launcher(DragMixin, QMainWindow):
         # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
         # картинок и фонов не должна блокировать отображение окна.
         self._on_media_preload_loaded(self.preloaded_media)
-        self.media_preload_worker = MediaPreloadWorker(games, self.media_cache, self)
-        self.media_preload_worker.loaded.connect(self._on_media_preload_loaded)
-        self.media_preload_worker.start()
+        worker = MediaPreloadWorker(games, self.media_cache, self)
+        self.media_preload_worker = worker
+        self.media_preload_workers.append(worker)
+        worker.loaded.connect(self._on_media_preload_loaded)
+        worker.finished.connect(
+            lambda current=worker: self._on_media_preload_finished(current)
+        )
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _on_media_preload_finished(self, worker):
+        if worker in self.media_preload_workers:
+            self.media_preload_workers.remove(worker)
+        if self.media_preload_worker is worker:
+            self.media_preload_worker = (
+                self.media_preload_workers[-1] if self.media_preload_workers else None
+            )
 
     def _on_media_preload_loaded(self, media):
         self.preloaded_media = media
@@ -842,7 +857,8 @@ class Launcher(DragMixin, QMainWindow):
         if self.catalog_worker is not None:
             self.catalog_worker.requestInterruption()
             self.catalog_worker.wait(3000)
-        if self.media_preload_worker is not None:
-            self.media_preload_worker.requestInterruption()
-            self.media_preload_worker.wait(3000)
+        for worker in self.media_preload_workers:
+            worker.requestInterruption()
+        for worker in list(self.media_preload_workers):
+            worker.wait(3000)
         super().closeEvent(event)
