@@ -25,6 +25,8 @@ def resource(*parts: str) -> str:
 # --- ссылки на социальные сети ---------------------------------------------
 VK_LINK = "https://vk.ru/club239057834"
 TG_LINK = "https://t.me/obrazec9"
+GITHUB_LINK = "https://github.com/The-Iris-Studio"
+YOUTUBE_LINK = "https://www.youtube.com/channel/UCtMb7w2rUow1-xwcRS09HlA"
 
 
 # --- геометрия окна ---------------------------------------------------------
