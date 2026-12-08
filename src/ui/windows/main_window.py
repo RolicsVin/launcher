@@ -1,5 +1,5 @@
 """Main launcher window and UI event orchestration."""
-import ctypes, json, logging, os, shutil, sys, threading
+import ctypes, logging, os, threading
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
@@ -11,10 +11,8 @@ except ImportError:
 from BlurWindow.blurWindow import blur
 from config import *
 from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
-from infrastructure.google_drive import fetch_remote_version
-from services.download_worker import DownloadWorker
-from services.launcher_services import InstallationService, GameService, SettingsRepository
-from core import Game, LauncherState, InstallationStatus
+from services.launcher_services import GameService, SettingsRepository
+from core import LauncherState
 from ui.widgets import DragMixin, GlassButton, SparksOverlay
 from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
@@ -24,8 +22,6 @@ from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR
 log = logging.getLogger("launcher")
 
 class Launcher(DragMixin, QMainWindow):
-    # сигнал из фонового потока проверки версии
-    remote_version_ready = pyqtSignal(str)
     media_ready = pyqtSignal(str, str, str, str)
 
     def __init__(self):
@@ -37,16 +33,12 @@ class Launcher(DragMixin, QMainWindow):
             "Launcher { background-color: transparent; border: none; }")
         self.resize(WINDOW_W, WINDOW_H)
 
-        self.game = Game("Lake of Souls", EXE_FILE_NAME, PCK_FILE_NAME)
-        self.state = LauncherState(game_path=DEFAULT_GAME_PATH)
-        self.installation_service = InstallationService()
+        self.state = LauncherState(game_path=GAMES_DIR)
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
-        self.download_worker = None
         self.settings_window = None
         self.ui_font = load_font(resource("Constantine.ttf"), 15)
 
-        self.remote_version_ready.connect(self._on_remote_version)
         self.media_ready.connect(self._apply_game_media)
         self.catalog_worker = None
         self.archive_worker = None
@@ -196,7 +188,7 @@ class Launcher(DragMixin, QMainWindow):
     def _init_game_catalog(self):
         """Загружает общий каталог и манифесты игр в фоновом потоке."""
         if not MASTER_MANIFEST_URL:
-            log.info("Общий манифест не настроен: задайте LAUNCHER_MASTER_MANIFEST_URL")
+            log.info("Общий манифест не настроен: задайте MASTER_MANIFEST_URL в src/config.py")
             return
         self.catalog_worker = CatalogWorker(MASTER_MANIFEST_URL, self)
         self.catalog_worker.loaded.connect(self._on_catalog_loaded)
@@ -239,7 +231,6 @@ class Launcher(DragMixin, QMainWindow):
             widget = self.game_switcher_layout.itemAt(index).widget()
             if widget:
                 widget.setChecked(widget is button)
-        self.game = Game(manifest.name, manifest.executable, "")
         self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
         self.state.remote_version = manifest.version
         self.update_button()
@@ -391,53 +382,19 @@ class Launcher(DragMixin, QMainWindow):
 
     # --- состояние кнопок ---
     def update_button(self):
-        """Отображает действие, соответствующее фактическому состоянию установки."""
-        if self.current_manifest is not None:
-            self._update_catalog_buttons()
+        """Обновляет кнопки для выбранной игры из каталога."""
+        if self.current_manifest is None:
+            for button in self._state_buttons:
+                button.hide()
             return
-        for button in self._state_buttons:
-            button.hide()
-
-        info = self.installation_service.inspect(
-            self.state.game_path, self.game.executable_name, self.game.package_name
-        )
-        self.state.installation_status = info.status
-        self.state.local_version = info.version
-        if info.status is InstallationStatus.NOT_INSTALLED:
-            self.load_game.show()
-            return
-        if info.status is not InstallationStatus.READY:
-            self.tool_button.show()
-            return
-
-        self.play_button.show()
-        self._check_remote_version()
-
-    def _check_remote_version(self):
-        """Запрашивает версию на сервере, не блокируя интерфейс."""
-        def task():
-            try:
-                self.remote_version_ready.emit(fetch_remote_version())
-            except Exception as e:   # офлайн: просто остаёмся без обновления
-                log.warning("Не удалось получить версию: %s", e)
-
-        threading.Thread(target=task, daemon=True).start()
-
-    def _on_remote_version(self, remote_version: str):
-        if self.current_manifest is not None:
-            return
-        log.info("Версии: %s (локальная), %s (на сервере)",
-                 self.state.local_version, remote_version)
-        self.state.remote_version = remote_version
-        # пока идёт скачивание или состояние сменилось, кнопку не трогаем
-        if (self.state.update_available
-                and self.download_worker is None
-                and not self.play_button.isHidden()):
-            self.mini_update_button.show()
+        self._update_catalog_buttons()
 
     # --- действия ---
     def play_game(self):
-        executable = os.path.join(self.state.game_path, self.current_manifest.executable if self.current_manifest else self.game.executable_name)
+        if self.current_manifest is None:
+            return
+        executable = os.path.join(
+            self.state.game_path, self.current_manifest.executable)
         try:
             self.game_service.launch(executable)
         except OSError as error:
@@ -447,50 +404,8 @@ class Launcher(DragMixin, QMainWindow):
             self.close()
 
     def download_game(self):
-        """Скачивает (или обновляет) выбранную игру в фоне."""
-        if self.current_manifest is not None:
-            self._download_catalog_game()
-            return
-        if self.download_worker is not None:
-            return
-
-        self.state.begin_download()
-        for button in self._state_buttons:
-            button.hide()
-        self.load_game.setEnabled(False)
-        self.load_game.setText("Скачиваем 0%")
-        self.load_game.show()
-
-        worker = DownloadWorker(
-            self.state.game_path,
-            [(EXE_URL, self.game.executable_name), (PCK_URL, self.game.package_name)],
-            parent=self)    # parent держит поток живым до завершения
-        worker.progress.connect(self._on_download_progress)
-        worker.done.connect(self._on_download_done)
-        worker.failed.connect(self._on_download_failed)
-        worker.finished.connect(worker.deleteLater)
-        self.download_worker = worker
-        worker.start()
-
-    def _on_download_progress(self, percent: int):
-        self.state.set_download_progress(percent)
-        self.load_game.setText(f"Скачиваем {percent}%")
-
-    def _on_download_done(self):
-        self.state.finish_download()
-        log.info("Установка завершена")
-        self._finish_download()
-
-    def _on_download_failed(self, message: str):
-        self.state.fail_download(message)
-        log.error("Ошибка скачивания: %s", message)
-        self._finish_download()
-
-    def _finish_download(self):
-        self.download_worker = None
-        self.load_game.setText("Установить")
-        self.load_game.setEnabled(True)
-        self.update_button()
+        """Устанавливает или обновляет выбранную игру из каталога."""
+        self._download_catalog_game()
 
     def delete_game(self):
         try:
@@ -547,10 +462,6 @@ class Launcher(DragMixin, QMainWindow):
         round_window_corners(self)
 
     def closeEvent(self, event):
-        # не оставляем поток скачивания работать после закрытия окна
-        if self.download_worker is not None:
-            self.download_worker.requestInterruption()
-            self.download_worker.wait(3000)
         if self.archive_worker is not None:
             self.archive_worker.requestInterruption()
             self.archive_worker.wait(3000)
