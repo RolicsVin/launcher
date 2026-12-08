@@ -106,6 +106,12 @@ class GlassButton(QPushButton):
 
         return QPixmap.fromImage(out).copy(pad, pad, w, h)  # обрезаем поля
 
+    def set_background(self, bg: QPixmap, bg_origin: QPoint):
+        """Обновляет изображение, используемое под стеклянной кнопкой."""
+        self._bg = self._get_blurred(bg, 25)
+        self._bg_origin = bg_origin
+        self.update()
+
     def set_colors(self, tint=None, border=None, text_color=None):
         """Меняет цвета на лету."""
         self._tint = tint if tint is not None else self._tint
