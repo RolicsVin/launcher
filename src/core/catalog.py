@@ -94,7 +94,7 @@ class GameManifest:
             background_video_url=background_video_url,
             background_type=background_type,
             manifest_url=data.get("manifest_url"),
-            news_url=data.get("news_url") or data.get("news"),
+            news_url=(data.get("news_url") or (data.get("news", {}).get("url") if isinstance(data.get("news"), dict) else data.get("news"))),
         )
 
 
