@@ -30,6 +30,15 @@ class MediaCache:
             cached = os.path.join(self.cache_dir, key + suffix)
             if os.path.isfile(cached) and os.path.getsize(cached):
                 return cached
+        else:
+            # Google Drive share URLs usually have no file extension. Search
+            # by URL hash before making a network request so offline launches
+            # can reuse media downloaded during an earlier session.
+            for filename in os.listdir(self.cache_dir):
+                if filename.startswith(key + ".") and not filename.endswith(".part"):
+                    cached = os.path.join(self.cache_dir, filename)
+                    if os.path.isfile(cached) and os.path.getsize(cached):
+                        return cached
         response = requests.get(drive_direct_url(share_url), stream=True, timeout=30)
         response.raise_for_status()
         content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
