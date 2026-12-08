@@ -1,0 +1,14 @@
+{
+  "game": {
+    "id": "wrong-key",
+    "name": "Не та лапиша: последний котмит",
+    "version": "1.0.0",
+    "archive_url": "https://drive.google.com/file/d/1vtQ04rp_yR52Lw2bH4c19WvCJ354srKu/view?usp=drive_link",
+    "executable": "Не та лапиша - последний котмит.exe",
+    "icon_url": "https://drive.google.com/file/d/1KWk0VXFMkfFhd7dS3lZn0q4A28No9BRS/view?usp=drive_link",
+    "background": {
+      "type": "image",
+      "url": "https://drive.google.com/file/d/1EcgOR9oyJ96wTgU90H0BQFqlfeqpsHDa/view?usp=drive_link"
+    }
+  }
+}

@@ -16,14 +16,6 @@ def _check_not_html(response: requests.Response):
                            "открыт доступ «Все, у кого есть ссылка»")
 
 
-def fetch_remote_version() -> str:
-    """Загружает версию игры с Google Drive."""
-    response = requests.get(drive_direct_url(VERSION_URL), timeout=15)
-    response.raise_for_status()
-    _check_not_html(response)
-    return response.text.strip()
-
-
 def download_file(share_url: str, dest: str, on_progress=None,
                   should_stop=None):
     """Скачивает файл с Google Drive. Временный .part всегда удаляется."""

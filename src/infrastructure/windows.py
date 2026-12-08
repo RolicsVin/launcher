@@ -11,7 +11,6 @@ import win32api
 from config import (
     DWMWA_WINDOW_CORNER_PREFERENCE,
     DWMWCP_ROUND,
-    VERSION_URL,
 )
 
 log = logging.getLogger(__name__)
@@ -79,14 +78,6 @@ def _check_not_html(response: requests.Response):
     if "text/html" in response.headers.get("Content-Type", ""):
         raise RuntimeError("Google Drive вернул HTML: проверьте, что у файла "
                            "открыт доступ «Все, у кого есть ссылка»")
-
-
-def fetch_remote_version() -> str:
-    """Загружает версию игры с Google Drive."""
-    response = requests.get(drive_direct_url(VERSION_URL), timeout=15)
-    response.raise_for_status()
-    _check_not_html(response)
-    return response.text.strip()
 
 
 def download_file(share_url: str, dest: str, on_progress=None,
