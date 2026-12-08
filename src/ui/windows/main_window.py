@@ -3,6 +3,11 @@ import ctypes, json, logging, os, shutil, sys, threading
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
+try:
+    from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
+    from PyQt6.QtMultimediaWidgets import QVideoWidget
+except ImportError:
+    QAudioOutput = QMediaPlayer = QVideoWidget = None
 from BlurWindow.blurWindow import blur
 from config import *
 from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
@@ -69,6 +74,17 @@ class Launcher(DragMixin, QMainWindow):
         self.main_icon = QLabel(self)
         self.main_icon.setGeometry(CONTENT_X, 25, CONTENT_W, CONTENT_H)
         self.main_icon.setPixmap(rounded_pixmap(self._bg_pixmap, 16))
+        self.video_background = None
+        self.video_player = None
+        if QVideoWidget is not None:
+            self.video_background = QVideoWidget(self)
+            self.video_background.setGeometry(self.main_icon.geometry())
+            self.video_background.hide()
+            self.video_player = QMediaPlayer(self)
+            self.video_audio = QAudioOutput(self)
+            self.video_player.setAudioOutput(self.video_audio)
+            self.video_player.setVideoOutput(self.video_background)
+            self.video_audio.setVolume(0.0)
 
         logo_pixmap = QPixmap(resource("game_logo.png")).scaled(
             836, 836, Qt.AspectRatioMode.KeepAspectRatio,
