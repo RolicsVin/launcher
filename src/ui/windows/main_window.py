@@ -113,12 +113,11 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
-        # Кнопка меню расположена слева от основной кнопки,
-        # чтобы не упираться в правый край окна.
-        options_x = ACTION_POS[0] - 52
+        # Компактная кнопка меню расположена поверх правого края «Играть».
+        options_x = ACTION_POS[0] + ACTION_SIZE[0] - 44
         self.options_button = self._glass_button(
             "•••", (44, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
-            icon_size=None, handler=self.open_game_options)
+            icon_size=None, handler=self.open_game_options, radius=15)
         self.options_button.setToolTip("Дополнительные действия")
         self.options_button.set_colors(
             tint=QColor(80, 80, 80, 150),
@@ -396,12 +395,12 @@ class Launcher(DragMixin, QMainWindow):
             else:
                 self.play_button.show()
 
-            # Поднимаем кнопки действий поверх фоновых виджетов.
-            self.options_button.raise_()
+            # Сначала основная кнопка, затем меню поверх её правого края.
             if self.load_game.isVisible():
                 self.load_game.raise_()
             if self.play_button.isVisible():
                 self.play_button.raise_()
+            self.options_button.raise_()
 
     def _create_game_options_menu(self):
         """Создаёт меню дополнительных действий для установленной игры."""
@@ -606,10 +605,11 @@ class Launcher(DragMixin, QMainWindow):
             button.set_background(self._bg_pixmap, self.main_icon.pos())
 
     def _glass_button(self, text, size, pos, icon=None, icon_size=35,
-                      font=None, handler=None) -> GlassButton:
+                      font=None, handler=None, radius=30) -> GlassButton:
         """Создаёт стеклянную кнопку на общем размытом фоне."""
         button = GlassButton(
             text, self._bg_pixmap, self.main_icon.pos(), parent=self,
+            radius=radius,
             icon=resource("assets", "icons", icon) if icon else None,
             icon_size=icon_size)
         button.resize(*size)
