@@ -1,5 +1,15 @@
 """Reusable PyQt widgets."""
 import math, random
+
+from lake_launcher.config import (
+    GLASS_TINT,
+    GLASS_BORDER,
+    SPARK_ANGLE,
+    SPARK_SPEED,
+    SPARK_LIFE,
+    SPARK_SIZE,
+    SPARK_RATE,
+)
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene
