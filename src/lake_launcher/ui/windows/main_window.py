@@ -8,6 +8,7 @@ from lake_launcher.config import *
 from lake_launcher.infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
 from lake_launcher.infrastructure.google_drive import fetch_remote_version
 from lake_launcher.services.download_worker import DownloadWorker
+from lake_launcher.services.launcher_services import InstallationService, InstallationStatus, GameService, SettingsRepository
 from lake_launcher.ui.widgets import DragMixin, GlassButton, SparksOverlay
 from lake_launcher.ui.windows.settings_window import SettingsWindow
 log = logging.getLogger("launcher")
@@ -26,6 +27,9 @@ class Launcher(DragMixin, QMainWindow):
         self.resize(WINDOW_W, WINDOW_H)
 
         self.game_path = DEFAULT_GAME_PATH
+        self.installation_service = InstallationService()
+        self.game_service = GameService()
+        self.settings_repository = SettingsRepository(SETTINGS_PATH)
         self.close_on_play = False
         self.download_worker = None
         self.local_version = None
@@ -144,36 +148,21 @@ class Launcher(DragMixin, QMainWindow):
 
     # --- состояние кнопок ---
     def update_button(self):
-        """Показывает нужную кнопку: «Играть», «Установить» или «Исправить».
-
-        Кнопка обновления появляется позже, после фоновой проверки версии.
-        """
+        """Отображает действие, соответствующее фактическому состоянию установки."""
         for button in self._state_buttons:
             button.hide()
 
-        exe_path = os.path.join(self.game_path, EXE_FILE_NAME)
-        pck_path = os.path.join(self.game_path, PCK_FILE_NAME)
-
-        # игры нет совсем: установка
-        if not os.path.isfile(exe_path) and not os.path.isfile(pck_path):
+        info = self.installation_service.inspect(
+            self.game_path, EXE_FILE_NAME, PCK_FILE_NAME
+        )
+        if info.status is InstallationStatus.NOT_INSTALLED:
             self.load_game.show()
             return
-
-        # не хватает файла или он пустой: исправление
-        if not all(os.path.isfile(p) and os.path.getsize(p) > 0
-                   for p in (exe_path, pck_path)):
+        if info.status is not InstallationStatus.READY:
             self.tool_button.show()
             return
 
-        # exe не читается (битый): исправление
-        try:
-            self.local_version = get_file_version(exe_path)
-        except Exception as e:
-            log.warning("Не удалось прочитать версию exe: %s", e)
-            self.tool_button.show()
-            return
-
-        # играть можно сразу, проверка версии идёт в фоне
+        self.local_version = info.version
         self.play_button.show()
         self._check_remote_version()
 
@@ -198,13 +187,12 @@ class Launcher(DragMixin, QMainWindow):
 
     # --- действия ---
     def play_game(self):
-        exe_path = os.path.join(self.game_path, EXE_FILE_NAME)
+        executable = os.path.join(self.game_path, EXE_FILE_NAME)
         try:
-            os.startfile(exe_path)
-        except OSError as e:
-            log.error("Не удалось запустить игру: %s", e)
-            return   # игра не запустилась: лаунчер не закрываем
-
+            self.game_service.launch(executable)
+        except OSError as error:
+            log.error("Не удалось запустить игру: %s", error)
+            return
         if self.close_on_play:
             self.close()
 
@@ -247,28 +235,26 @@ class Launcher(DragMixin, QMainWindow):
 
     def delete_game(self):
         try:
-            shutil.rmtree(self.game_path)
-            print('Игра удалена')
-        except Exception as e:
-            print(f'Не удалось удалить игру; {e}')
+            self.game_service.remove(self.game_path)
+            log.info("Игра удалена")
+        except OSError as error:
+            log.exception("Не удалось удалить игру: %s", error)
 
-    # --- настройки ---
     def save_settings(self):
-        data = {"game_path": self.game_path,
-                "close_on_play": self.close_on_play}
-        with open(SETTINGS_PATH, "w", encoding="utf8") as f:
-            json.dump(data, f, ensure_ascii=False)
+        self.settings_repository.save({
+            "game_path": self.game_path,
+            "close_on_play": self.close_on_play,
+        })
 
     def load_settings(self):
         try:
-            with open(SETTINGS_PATH, encoding="utf8") as f:
-                data = json.load(f)
-        except (OSError, ValueError) as e:   # нет файла или он повреждён
-            log.info("Настройки по умолчанию (%s)", e)
+            data = self.settings_repository.load()
+        except (OSError, ValueError) as error:
+            log.info("Настройки по умолчанию (%s)", error)
             self.save_settings()
             return
         self.game_path = data.get("game_path", self.game_path)
-        self.close_on_play = data.get("close_on_play", False)
+        self.close_on_play = bool(data.get("close_on_play", False))
 
     def open_settings(self):
         if self.settings_window is None:
