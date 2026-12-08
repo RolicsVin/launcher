@@ -28,7 +28,7 @@ TG_LINK = "https://t.me/obrazec9"
 
 # --- геометрия окна ---------------------------------------------------------
 WINDOW_W, WINDOW_H = 1525 - 50, 800
-CONTENT_X, CONTENT_W, CONTENT_H = 200, 1250, 750
+CONTENT_X, CONTENT_W, CONTENT_H = 174, 1276, 750
 ACTION_SIZE = (200, 80)
 ACTION_POS = (1225, 670)
 
