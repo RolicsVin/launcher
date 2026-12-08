@@ -5,8 +5,8 @@ def drive_direct_url(share_url: str) -> str:
     """Преобразует поддерживаемые ссылки на файлы в прямые URL."""
     if not isinstance(share_url, str) or not share_url.strip():
         raise ValueError("Ссылка на файл не задана")
-    match = (re.search(r"/d/([\\w-]+)", share_url)
-             or re.search(r"[?&]id=([\\w-]+)", share_url))
+    match = (re.search(r"/d/([\w-]+)", share_url)
+             or re.search(r"[?&]id=([\w-]+)", share_url))
     if match and ("drive.google.com" in share_url or "docs.google.com" in share_url):
         return ("https://drive.usercontent.google.com/download"
                 f"?id={match.group(1)}&export=download&confirm=t")
