@@ -233,11 +233,17 @@ class Launcher(DragMixin, QMainWindow):
         self.catalog_worker.start()
 
     def _on_catalog_failed(self, error):
-        log.error("Каталог игр: %s", error)
+        if self.catalog_games:
+            log.warning("Не удалось обновить каталог, используем локальный кеш: %s", error)
+        else:
+            log.error("Каталог игр: %s", error)
         self.show()
 
     def _on_catalog_loaded(self, games):
         self.catalog_games = games
+        # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
+        # картинок и фонов не должна блокировать отображение окна.
+        self._on_media_preload_loaded(self.preloaded_media)
         self.media_preload_worker = MediaPreloadWorker(games, self.media_cache, self)
         self.media_preload_worker.loaded.connect(self._on_media_preload_loaded)
         self.media_preload_worker.start()
@@ -454,7 +460,7 @@ class Launcher(DragMixin, QMainWindow):
             self.options_button.show()
             self.play_button.show()
             self.update_game_action.setVisible(
-                bool(installed_version) and installed_version != manifest.version
+                installed_version != manifest.version
             )
             self.play_button.raise_()
             self.options_button.raise_()
