@@ -1,22 +1,11 @@
 """Application services: installation inspection, game actions and settings persistence."""
-from dataclasses import dataclass
-from enum import Enum, auto
 import json
 import os
 import shutil
 
 from lake_launcher.infrastructure.windows import get_file_version
-
-class InstallationStatus(Enum):
-    NOT_INSTALLED = auto()
-    INCOMPLETE = auto()
-    CORRUPTED = auto()
-    READY = auto()
-
-@dataclass(frozen=True)
-class InstallationInfo:
-    status: InstallationStatus
-    version: str | None = None
+from lake_launcher.core.enums import InstallationStatus
+from lake_launcher.core.models import InstallationInfo
 
 class InstallationService:
     def inspect(self, game_path: str, exe_name: str, pck_name: str) -> InstallationInfo:
