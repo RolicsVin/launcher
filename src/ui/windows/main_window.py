@@ -259,7 +259,19 @@ class Launcher(DragMixin, QMainWindow):
                 button = self.game_switcher_layout.itemAt(index).widget()
                 if button and button.text() == self.current_manifest.name:
                     button.setIcon(QIcon(icon_path))
-        if background_path and background_type == "image" and os.path.isfile(background_path):
+        if background_path and background_type == "video" and os.path.isfile(background_path):
+            if self.video_player is None:
+                log.warning("Для видеофонов установите PyQt6-Multimedia")
+            else:
+                self.main_icon.hide()
+                self.video_background.show()
+                self.video_player.setSource(QUrl.fromLocalFile(background_path))
+                self.video_player.play()
+        elif background_path and background_type == "image" and os.path.isfile(background_path):
+            if self.video_player is not None:
+                self.video_player.stop()
+                self.video_background.hide()
+            self.main_icon.show()
             pixmap = QPixmap(background_path)
             if not pixmap.isNull():
                 self._bg_pixmap = pixmap.scaled(
