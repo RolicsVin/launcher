@@ -29,8 +29,8 @@ class Launcher(DragMixin, QMainWindow):
         self._has_shown = False
         self._close_after_fade = False
         self._minimize_after_fade = False
-        self.setWindowOpacity(0.0)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.setWindowOpacity(0.0)
         # Если blur не виден, раскомментируйте строку ниже:
         # self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet(
