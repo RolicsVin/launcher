@@ -197,14 +197,17 @@ class Launcher(DragMixin, QMainWindow):
                 item.widget().deleteLater()
         self.game_buttons = {}
         for entry, manifest in games:
-            button = QPushButton(entry.name, self.game_switcher)
+            # Кнопка выбора игры отображает только иконку; название доступно
+            # во всплывающей подсказке, чтобы текст не перекрывал изображение.
+            button = QPushButton(self.game_switcher)
             button.setToolTip(entry.name)
-            button.setFixedSize(112, 76)
-            button.setIconSize(QSize(48, 48))
+            button.setAccessibleName(entry.name)
+            button.setFixedSize(76, 76)
+            button.setIconSize(QSize(52, 52))
             button.setStyleSheet("""
-                QPushButton { color: white; background: rgba(255,255,255,18);
+                QPushButton { background: rgba(255,255,255,18);
                     border: 1px solid rgba(255,255,255,45); border-radius: 12px;
-                    padding: 5px; font-size: 10px; }
+                    padding: 0px; }
                 QPushButton:hover { background: rgba(255,255,255,55); }
                 QPushButton:checked { background: rgba(255,255,255,75);
                     border: 1px solid rgba(255,255,255,150); }
