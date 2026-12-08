@@ -444,7 +444,7 @@ class Launcher(DragMixin, QMainWindow):
             shell = win32com.client.Dispatch("WScript.Shell")
             desktop = shell.SpecialFolders("Desktop")
             shortcut_name = "".join(
-                "_" if char in '< >:"/|?*\\\\' else char
+                "_" if char in '<>:"/|?*\\\\' else char
                 for char in self.current_manifest.name
             ).strip().rstrip(".") or "Game"
             shortcut_path = os.path.join(desktop, f"{shortcut_name}.lnk")
