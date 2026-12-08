@@ -115,8 +115,9 @@ class Launcher(DragMixin, QMainWindow):
             handler=self.download_game)
         options_x = ACTION_POS[0] + ACTION_SIZE[0] + 8
         self.options_button = self._glass_button(
-            "⋮", (42, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
+            "⋮", (36, ACTION_SIZE[1]), (options_x, ACTION_POS[1]),
             icon_size=24, handler=self.open_game_options)
+        self.options_button.setToolTip("Дополнительные действия")
         self._create_game_options_menu()
         self._state_buttons = (self.play_button, self.load_game, self.options_button)
         for button in self._state_buttons:
