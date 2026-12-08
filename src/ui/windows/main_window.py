@@ -1,7 +1,7 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtGui import QAction, QBrush, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -416,7 +416,7 @@ class Launcher(DragMixin, QMainWindow):
 
         self.game_options_menu.addSeparator()
         delete_action = QAction("Удалить", self)
-        delete_action.setForeground(QColor("#ff5b5b"))
+        delete_action.setForeground(QBrush(QColor("#ff5b5b")))
         delete_action.triggered.connect(self.confirm_delete_game)
         self.game_options_menu.addAction(delete_action)
 
@@ -444,7 +444,7 @@ class Launcher(DragMixin, QMainWindow):
             shell = win32com.client.Dispatch("WScript.Shell")
             desktop = shell.SpecialFolders("Desktop")
             shortcut_name = "".join(
-                "_" if char in '< >:"/\\\\|?*' else char
+                "_" if char in '< >:"/|?*\\\\' else char
                 for char in self.current_manifest.name
             ).strip().rstrip(".") or "Game"
             shortcut_path = os.path.join(desktop, f"{shortcut_name}.lnk")
