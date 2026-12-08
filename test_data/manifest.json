@@ -1,0 +1,14 @@
+{
+  "games": [
+    {
+      "id": "wrong-key",
+      "name": "Не та лапиша: последний котмит",
+      "manifest_url": "https://drive.google.com/file/d/158u3u3UphIVQKwc8beGkf8wkqp94bUxv/view?usp=drive_link"
+    },
+    {
+      "id": "obrazec9",
+      "name": "Образец №9",
+      "manifest_url": "https://drive.google.com/file/d/1YUoC0OzyP4qQjfCxoN80OLI3KZAotP16/view?usp=drive_link"
+    }
+  ]
+}
