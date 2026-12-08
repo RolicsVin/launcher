@@ -96,20 +96,13 @@ class Launcher(DragMixin, QMainWindow):
         self.sparks = SparksOverlay(self)
         self.sparks.setGeometry(self.main_icon.geometry())
 
-        # кнопки "Играть", "Установить", "Исправить" и мини-кнопка обновления
+        # Кнопки действий для выбранной игры.
         self.play_button = self._glass_button(
             "Играть", ACTION_SIZE, ACTION_POS, handler=self.play_game)
         self.load_game = self._glass_button(
             "Установить", ACTION_SIZE, ACTION_POS, "download.png",
             handler=self.download_game)
-        self.tool_button = self._glass_button(
-            "Исправить", ACTION_SIZE, ACTION_POS, "tools.png",
-            handler=self.download_game)
-        self.mini_update_button = self._glass_button(
-            "", (80, 80), (1135, 670), "download.png",
-            handler=self.download_game)
-        self._state_buttons = (self.play_button, self.load_game,
-                               self.tool_button, self.mini_update_button)
+        self._state_buttons = (self.play_button, self.load_game)
         for button in self._state_buttons:
             button.hide()
 
