@@ -50,6 +50,8 @@ class Launcher(DragMixin, QMainWindow):
         self.media_ready.connect(self._apply_game_media)
         self.catalog_worker = None
         self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
         self.catalog_games = []
         self.current_manifest = None
         self.media_cache = MediaCache(MEDIA_CACHE_DIR)
@@ -294,10 +296,12 @@ class Launcher(DragMixin, QMainWindow):
         if self.archive_worker is not None or not self.current_manifest:
             return
         manifest = self.current_manifest
+        self.archive_install_game = manifest
+        self.archive_install_path = self.state.game_path
         self.load_game.setEnabled(False)
         self.load_game.setText("Скачиваем 0%")
         self.archive_worker = ArchiveInstallWorker(
-            manifest.archive_url, self.state.game_path, parent=self)
+            manifest.archive_url, self.archive_install_path, parent=self)
         self.archive_worker.progress.connect(
             lambda value: self.load_game.setText(f"Скачиваем {value}%"))
         self.archive_worker.done.connect(self._on_catalog_install_done)
@@ -307,17 +311,21 @@ class Launcher(DragMixin, QMainWindow):
 
     def _on_catalog_install_done(self):
         try:
-            os.makedirs(self.state.game_path, exist_ok=True)
-            with open(os.path.join(self.state.game_path, ".launcher-version"), "w", encoding="utf-8") as stream:
-                stream.write(self.current_manifest.version)
+            os.makedirs(self.archive_install_path, exist_ok=True)
+            with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
+                stream.write(self.archive_install_game.version)
         except OSError as error:
             log.error("Не удалось сохранить версию игры: %s", error)
         self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
         self._update_catalog_buttons()
 
     def _on_catalog_install_failed(self, error):
         log.error("Ошибка установки игры: %s", error)
         self.archive_worker = None
+        self.archive_install_game = None
+        self.archive_install_path = None
         self.load_game.setEnabled(True)
         self.load_game.setText("Повторить")
         self.load_game.show()
