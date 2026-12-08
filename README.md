@@ -82,4 +82,4 @@ A version marker (`.launcher-version`) is maintained per game.
 Supported master manifest fields: `games` (array of objects with `id`, `name`, and
 `manifest_url` / `manifest` / `url`). Supported game manifest fields: `id`, `name`,
 `version`, `archive_url` / `archive` / `download_url`, `executable`,
-`icon_url` / `icon`, and `background_url` or `background`.
+`icon_url` / `icon`, `background_url`, `background_image_url`, `background_video_url`, or `background`.
