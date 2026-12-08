@@ -26,7 +26,7 @@ log = logging.getLogger("launcher")
 class Launcher(DragMixin, QMainWindow):
     # сигнал из фонового потока проверки версии
     remote_version_ready = pyqtSignal(str)
-    media_ready = pyqtSignal(str, str, str)
+    media_ready = pyqtSignal(str, str, str, str)
 
     def __init__(self):
         super().__init__()
@@ -244,12 +244,14 @@ class Launcher(DragMixin, QMainWindow):
             try:
                 icon_path = self.media_cache.get(manifest.icon_url) if manifest.icon_url else None
                 background_path = self.media_cache.get(manifest.background_url) if manifest.background_url else None
-                self.media_ready.emit(icon_path or "", background_path or "", manifest.background_type)
+                self.media_ready.emit(manifest.id, icon_path or "", background_path or "", manifest.background_type)
             except Exception as error:
                 log.warning("Не удалось загрузить медиа игры %s: %s", manifest.name, error)
         threading.Thread(target=media_task, daemon=True).start()
 
-    def _apply_game_media(self, icon_path, background_path, background_type):
+    def _apply_game_media(self, game_id, icon_path, background_path, background_type):
+        if self.current_manifest is None or self.current_manifest.id != game_id:
+            return
         if icon_path and os.path.isfile(icon_path):
             for index in range(self.game_switcher_layout.count()):
                 button = self.game_switcher_layout.itemAt(index).widget()
