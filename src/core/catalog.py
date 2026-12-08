@@ -16,6 +16,7 @@ class GameManifest:
     background_video_url: str | None = None
     background_type: str = "image"
     manifest_url: str | None = None
+    news_url: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], fallback_id: str | None = None):
@@ -93,6 +94,7 @@ class GameManifest:
             background_video_url=background_video_url,
             background_type=background_type,
             manifest_url=data.get("manifest_url"),
+            news_url=data.get("news_url") or data.get("news"),
         )
 
 
