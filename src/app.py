@@ -2,8 +2,8 @@
 import ctypes, logging, os, sys
 from PyQt6.QtWidgets import QApplication
 from PyQt6.QtGui import QIcon
-from lake_launcher.config import APP_ID, resource
-from lake_launcher.ui.windows.main_window import Launcher
+from config import APP_ID, resource
+from ui.windows.main_window import Launcher
 
 def main():
     logging.basicConfig(level=logging.INFO)

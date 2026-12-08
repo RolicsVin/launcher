@@ -3,9 +3,9 @@ import os
 from PyQt6.QtCore import QPoint, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter
 from PyQt6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
-from lake_launcher.config import FLAT_BUTTON_STYLE, resource
-from lake_launcher.infrastructure.windows import round_window_corners
-from lake_launcher.ui.widgets import DragMixin
+from config import FLAT_BUTTON_STYLE, resource
+from infrastructure.windows import round_window_corners
+from ui.widgets import DragMixin
 class SettingsWindow(DragMixin, QWidget):
     def __init__(self, launcher):
         super().__init__(

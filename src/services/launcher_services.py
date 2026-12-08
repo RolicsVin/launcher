@@ -3,9 +3,9 @@ import json
 import os
 import shutil
 
-from lake_launcher.infrastructure.windows import get_file_version
-from lake_launcher.core.enums import InstallationStatus
-from lake_launcher.core.models import InstallationInfo
+from infrastructure.windows import get_file_version
+from core.enums import InstallationStatus
+from core.models import InstallationInfo
 
 class InstallationService:
     def inspect(self, game_path: str, exe_name: str, pck_name: str) -> InstallationInfo:

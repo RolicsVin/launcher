@@ -4,14 +4,14 @@ from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtS
 from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
 from BlurWindow.blurWindow import blur
-from lake_launcher.config import *
-from lake_launcher.infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
-from lake_launcher.infrastructure.google_drive import fetch_remote_version
-from lake_launcher.services.download_worker import DownloadWorker
-from lake_launcher.services.launcher_services import InstallationService, GameService, SettingsRepository
-from lake_launcher.core import Game, LauncherState, InstallationStatus
-from lake_launcher.ui.widgets import DragMixin, GlassButton, SparksOverlay
-from lake_launcher.ui.windows.settings_window import SettingsWindow
+from config import *
+from infrastructure.windows import load_font, round_window_corners, rounded_pixmap, open_link
+from infrastructure.google_drive import fetch_remote_version
+from services.download_worker import DownloadWorker
+from services.launcher_services import InstallationService, GameService, SettingsRepository
+from core import Game, LauncherState, InstallationStatus
+from ui.widgets import DragMixin, GlassButton, SparksOverlay
+from ui.windows.settings_window import SettingsWindow
 log = logging.getLogger("launcher")
 
 class Launcher(DragMixin, QMainWindow):

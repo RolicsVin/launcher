@@ -8,7 +8,7 @@ from PyQt6.QtGui import QDesktopServices, QFont, QFontDatabase, QImage, QPainter
 from PyQt6.QtWidgets import QWidget
 import win32api
 
-from lake_launcher.config import (
+from config import (
     DWMWA_WINDOW_CORNER_PREFERENCE,
     DWMWCP_ROUND,
     VERSION_URL,

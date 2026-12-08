@@ -1,7 +1,7 @@
 """Background Qt worker for game downloads."""
 import os
 from PyQt6.QtCore import QThread, pyqtSignal
-from lake_launcher.infrastructure.google_drive import download_file
+from infrastructure.google_drive import download_file
 class DownloadWorker(QThread):
     progress = pyqtSignal(int)   # общий прогресс 0..100
     done = pyqtSignal()
