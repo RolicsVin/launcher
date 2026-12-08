@@ -79,6 +79,35 @@ The ZIP archive is downloaded to a temporary directory, checked against path tra
 and then swapped into place. A failed installation preserves the previous installation when possible.
 A version marker (`.launcher-version`) is maintained per game.
 
+### Game news
+
+A game manifest may optionally define `news_url` with a URL to a JSON news feed.
+The URL may be a direct HTTP(S) link, a Google Drive sharing link, a Dropbox
+sharing link, or a GitHub `blob` page. The launcher converts supported sharing
+URLs to direct file URLs before requesting the JSON. If `news_url` is omitted,
+the news panel stays hidden and the game remains fully usable.
+
+The feed is a JSON object. Each property name is a news title; its value is an
+object containing a required `url` to open in the browser and an optional
+`image` URL to preview in the launcher. The launcher accepts `link` as an
+alias for `url`, and `image_url` as an alias for `image`.
+
+```json
+{
+  "Вышло обновление": {
+    "url": "https://example.com/news/update",
+    "image": "https://example.com/images/update.jpg"
+  },
+  "Новости без изображения": {
+    "url": "https://example.com/news/announcement"
+  }
+}
+```
+
+See `test_data/obrazec9_manifest.json` and `test_data/news.json` for a
+complete sample. News JSON and preview images load in background threads;
+preview images are stored in the launcher's media cache.
+
 Supported master manifest fields: `games` (array of objects with `id`, `name`, and
 `manifest_url` / `manifest` / `url`). Supported game manifest fields: `id`, `name`,
 `version`, `archive_url` / `archive` / `download_url`, `executable`,
