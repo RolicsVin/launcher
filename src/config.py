@@ -15,25 +15,16 @@ SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
 MASTER_MANIFEST_URL = ""
 GAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "games")
 MEDIA_CACHE_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TeamLauncher", "media")
-DEFAULT_GAME_PATH = os.path.join(
-    os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "lake_of_souls")
 
 
 def resource(*parts: str) -> str:
     """Путь к ресурсу рядом со скриптом (или внутри exe)."""
     return os.path.join(RES_DIR, *parts)
 
-# --- игра и ссылки ----------------------------------------------------------
-VERSION_URL = "https://drive.google.com/file/d/1DPJs8r586U_GdCSt_m63cvZGm7Mu5mYj/view?usp=sharing"
-EXE_URL = ("https://drive.google.com/file/d/"
-           "1W7IyXL5zGzpnW-k6KM54nUHUV1uYwc5I/view?usp=drive_link")
-PCK_URL = ("https://drive.google.com/file/d/"
-           "1SvRGcOW3BH9yUePVzjLtRShAXuW1XF7g/view?usp=drive_link")
+# --- ссылки на социальные сети ---------------------------------------------
 VK_LINK = "https://vk.ru/club239057834"
 TG_LINK = "https://t.me/obrazec9"
 
-EXE_FILE_NAME = "lake_of_souls.exe"
-PCK_FILE_NAME = "lake_of_souls.pck"
 
 # --- геометрия окна ---------------------------------------------------------
 WINDOW_W, WINDOW_H = 1525 - 50, 800
