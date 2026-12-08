@@ -1,7 +1,7 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os, threading
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtGui import QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QVBoxLayout, QWidget
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -204,7 +204,7 @@ class Launcher(DragMixin, QMainWindow):
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
             button.setFixedSize(76, 76)
-            button.setIconSize(QSize(52, 52))
+            button.setIconSize(QSize(76, 76))
             button.setStyleSheet("""
                 QPushButton { background: rgba(255,255,255,18);
                     border: 1px solid rgba(255,255,255,45); border-radius: 12px;
@@ -279,9 +279,30 @@ class Launcher(DragMixin, QMainWindow):
         # игры, которая в данный момент не выбрана.
         button = self.game_buttons.get(game_id)
         if icon_path and os.path.isfile(icon_path) and button is not None:
-            icon = QIcon(icon_path)
-            if not icon.isNull():
-                button.setIcon(icon)
+            source_pixmap = QPixmap(icon_path)
+            if not source_pixmap.isNull():
+                # Масштабируем с заполнением всей кнопки и обрезаем по её
+                # скруглённой форме, чтобы углы изображения не выступали.
+                button_size = button.size()
+                scaled_pixmap = source_pixmap.scaled(
+                    button_size,
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                x = (scaled_pixmap.width() - button_size.width()) // 2
+                y = (scaled_pixmap.height() - button_size.height()) // 2
+                icon_pixmap = QPixmap(button_size)
+                icon_pixmap.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(icon_pixmap)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                clip_path = QPainterPath()
+                clip_path.addRoundedRect(
+                    QRectF(icon_pixmap.rect()), 12, 12
+                )
+                painter.setClipPath(clip_path)
+                painter.drawPixmap(-x, -y, scaled_pixmap)
+                painter.end()
+                button.setIcon(QIcon(icon_pixmap))
 
         # Фон меняем только у текущей выбранной игры.
         if self.current_manifest is None or self.current_manifest.id != game_id:
