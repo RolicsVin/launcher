@@ -8,7 +8,8 @@ if getattr(sys, "frozen", False):
     RES_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
     APP_DIR = os.path.dirname(sys.executable)
 else:
-    RES_DIR = APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    APP_DIR = os.path.dirname(os.path.abspath(__file__))
+    RES_DIR = os.path.dirname(APP_DIR)
 
 SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
 # Вставь сюда ссылку на общий JSON-манифест игр из Google Drive.
