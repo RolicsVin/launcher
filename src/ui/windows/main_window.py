@@ -279,9 +279,8 @@ class Launcher(DragMixin, QMainWindow):
         self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
         self.game_switcher_layout.setSpacing(10)
         self.game_switcher_layout.addStretch(1)
-        self._game_switcher_opacity = QGraphicsOpacityEffect(self.game_switcher)
-        self._game_switcher_opacity.setOpacity(1.0)
-        self.game_switcher.setGraphicsEffect(self._game_switcher_opacity)
+        # Не ставим graphics effect на контейнер: дочерние кнопки
+        # используют собственные эффекты тени.
         self._game_switcher_animation = None
         self.game_switcher.show()
 
@@ -420,6 +419,12 @@ class Launcher(DragMixin, QMainWindow):
 
     def _on_media_preload_loaded(self, media):
         self.preloaded_media = media
+        # Каталог может обновиться во время fade. Останавливаем анимацию
+        # до удаления кнопок, на которых она выполнялась.
+        if self._game_switcher_animation is not None:
+            self._game_switcher_animation.stop()
+            self._game_switcher_animation.deleteLater()
+            self._game_switcher_animation = None
         while self.game_switcher_layout.count():
             item = self.game_switcher_layout.takeAt(0)
             if item.widget():
@@ -441,6 +446,7 @@ class Launcher(DragMixin, QMainWindow):
                 QPushButton:checked { background: rgba(255,255,255,75);
                     border: 1px solid rgba(255,255,255,150); }
             """)
+            button.setVisualOpacity(0.0 if self._overview_mode else 1.0)
             self.game_buttons[manifest.id] = button
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
@@ -567,45 +573,47 @@ class Launcher(DragMixin, QMainWindow):
             self._game_switcher_animation = None
 
         widget = self.game_switcher
-        effect = self._game_switcher_opacity
+        buttons = list(self.game_buttons.values())
 
         if visible:
             widget.show()
             widget.setEnabled(True)
-            # Обзорная прокрутка поднимается над остальными виджетами.
-            # После её скрытия явно возвращаем переключатель на передний план.
             widget.raise_()
-            start_opacity = effect.opacity()
-            end_opacity = 1.0
+            target_opacity = 1.0
         else:
             widget.setEnabled(False)
-            start_opacity = effect.opacity()
-            end_opacity = 0.0
+            target_opacity = 0.0
 
-        animation = QPropertyAnimation(effect, b"opacity", self)
-        animation.setDuration(260)
-        animation.setStartValue(start_opacity)
-        animation.setEndValue(end_opacity)
-        animation.setEasingCurve(
-            QEasingCurve.Type.OutCubic if visible
-            else QEasingCurve.Type.InCubic
-        )
-        self._game_switcher_animation = animation
+        group = QParallelAnimationGroup(self)
+        for button in buttons:
+            animation = QPropertyAnimation(button, b"visualOpacity", group)
+            animation.setDuration(260)
+            animation.setStartValue(button.visualOpacity())
+            animation.setEndValue(target_opacity)
+            animation.setEasingCurve(
+                QEasingCurve.Type.OutCubic if visible
+                else QEasingCurve.Type.InCubic
+            )
+            group.addAnimation(animation)
+
+        self._game_switcher_animation = group
 
         def finish():
-            if self._game_switcher_animation is not animation:
+            if self._game_switcher_animation is not group:
                 return
             self._game_switcher_animation = None
             if not visible:
                 widget.hide()
             else:
-                # Восстанавливаем порядок слоёв и после завершения fade.
                 widget.raise_()
                 self.overview_toggle_button.raise_()
-            animation.deleteLater()
+            group.deleteLater()
 
-        animation.finished.connect(finish)
-        animation.start()
+        group.finished.connect(finish)
+        if buttons:
+            group.start()
+        else:
+            finish()
 
     def _preview_overview_background(self, manifest):
         """Показывает фон игры без изменения выбранной игры и её настроек."""
