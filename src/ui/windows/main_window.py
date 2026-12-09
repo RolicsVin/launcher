@@ -577,11 +577,14 @@ class Launcher(DragMixin, QMainWindow):
 
         if visible:
             widget.show()
-            widget.setEnabled(True)
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             widget.raise_()
             target_opacity = 1.0
         else:
-            widget.setEnabled(False)
+            # Не отключаем QWidget: disabled-состояние наследуется кнопками
+            # и заставляет Qt рисовать их обесцвеченными во время fade-out.
+            # Вместо этого временно пропускаем события мыши сквозь контейнер.
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
             target_opacity = 0.0
 
         group = QParallelAnimationGroup(self)
