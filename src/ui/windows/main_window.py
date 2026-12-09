@@ -572,6 +572,9 @@ class Launcher(DragMixin, QMainWindow):
         if visible:
             widget.show()
             widget.setEnabled(True)
+            # Обзорная прокрутка поднимается над остальными виджетами.
+            # После её скрытия явно возвращаем переключатель на передний план.
+            widget.raise_()
             start_opacity = effect.opacity()
             end_opacity = 1.0
         else:
@@ -595,6 +598,10 @@ class Launcher(DragMixin, QMainWindow):
             self._game_switcher_animation = None
             if not visible:
                 widget.hide()
+            else:
+                # Восстанавливаем порядок слоёв и после завершения fade.
+                widget.raise_()
+                self.overview_toggle_button.raise_()
             animation.deleteLater()
 
         animation.finished.connect(finish)
