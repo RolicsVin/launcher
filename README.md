@@ -6,7 +6,7 @@ Python 3.10+ and Windows 10/11 are required.
 
 ```powershell
 py -m venv .venv
-.venv\\Scripts\\activate
+.venv\Scripts\activate
 py -m pip install -e .
 py main.py
 ```
@@ -89,7 +89,7 @@ Image and video formats are detected from the Google Drive response when the
 sharing URL does not expose a file extension. Video backgrounds require the
 `PyQt6-Multimedia` package.
 
-Each game is installed separately under `%LOCALAPPDATA%\\TeamLauncher\\games\\<game-id>`.
+Each game is installed separately under `%LOCALAPPDATA%\TeamLauncher\games\<game-id>`.
 The configured installer or ZIP package is downloaded to a temporary directory when applicable.
 ZIP and Inno Setup extraction prepare files before replacing the game directory; silent Inno Setup
 runs against the final target directory so its uninstall metadata records the correct location.
