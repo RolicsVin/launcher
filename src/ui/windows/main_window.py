@@ -1217,6 +1217,20 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
+        if SINGLE_GAME_MODE and self.current_manifest is not None:
+            image_path = (
+                os.path.join(self.state.game_path, SINGLE_GAME_BACKGROUND_IMAGE)
+                if SINGLE_GAME_BACKGROUND_IMAGE else ""
+            )
+            video_path = (
+                os.path.join(self.state.game_path, SINGLE_GAME_BACKGROUND_VIDEO)
+                if SINGLE_GAME_BACKGROUND_VIDEO else ""
+            )
+            self._apply_game_media(
+                self.current_manifest.id, "", "", "image",
+                image_path if os.path.isfile(image_path) else "",
+                video_path if os.path.isfile(video_path) else "",
+            )
         self._update_catalog_buttons()
 
     def _on_catalog_install_failed(self, error):
