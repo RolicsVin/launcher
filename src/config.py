@@ -26,8 +26,14 @@ GAMES_DIR = str(USER_DATA_DIR / "games")
 MEDIA_CACHE_DIR = str(USER_DATA_DIR / "media")
 CATALOG_CACHE_PATH = str(USER_DATA_DIR / "catalog.json")
 
-# Ссылка на общий JSON-манифест игр из Google Drive.
-MASTER_MANIFEST_URL = "https://drive.google.com/file/d/19GdjIRYv0pmPzWMF26nqgsgplxF79k3T/view?usp=drive_link"
+# Источники общего каталога. GitHub имеет приоритет; Google Drive — резервный источник.
+MASTER_MANIFEST_GITHUB_URL = ""
+MASTER_MANIFEST_GOOGLE_URL = "https://drive.google.com/file/d/19GdjIRYv0pmPzWMF26nqgsgplxF79k3T/view?usp=drive_link"
+# Совместимость со старым именем константы.
+MASTER_MANIFEST_URL = {
+    "github": MASTER_MANIFEST_GITHUB_URL,
+    "google_drive": MASTER_MANIFEST_GOOGLE_URL,
+}
 
 
 def resource(*parts: str) -> str:
