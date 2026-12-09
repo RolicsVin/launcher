@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import subprocess
 
 from infrastructure.windows import get_file_version
 from core.enums import InstallationStatus
@@ -21,10 +22,21 @@ class InstallationService:
             return InstallationInfo(InstallationStatus.CORRUPTED)
 
 class GameService:
-    def launch(self, executable: str) -> None:
+    def launch(self, executable: str, engine: str = "forward") -> None:
         if not os.path.isfile(executable):
             raise FileNotFoundError(executable)
-        os.startfile(executable)
+        renderers = {
+            "forward": "forward_plus",
+            "mobile": "mobile",
+            "compatibility": "gl_compatibility",
+        }
+        renderer = renderers.get(str(engine).lower())
+        if renderer is None:
+            raise ValueError(f"Неизвестный движок запуска: {engine}")
+        subprocess.Popen(
+            [executable, "--rendering-method", renderer],
+            cwd=os.path.dirname(os.path.abspath(executable)),
+        )
 
     def remove(self, game_path: str) -> None:
         if os.path.isdir(game_path):
