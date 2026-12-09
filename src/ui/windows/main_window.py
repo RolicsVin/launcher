@@ -1135,7 +1135,10 @@ class Launcher(DragMixin, QMainWindow):
         self.load_game.setEnabled(False)
         self.load_game.setText("Скачиваем 0%")
         self.archive_worker = ArchiveInstallWorker(
-            manifest.archive_url, self.archive_install_path, parent=self)
+            manifest.archive_url, self.archive_install_path,
+            installer_url=manifest.installer_url,
+            installation_mode=manifest.installation_mode,
+            parent=self)
         self.archive_worker.progress.connect(
             lambda value: self.load_game.setText(f"Скачиваем {value}%")
         )
