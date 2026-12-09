@@ -12,7 +12,7 @@ from config import (
 )
 from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene, QStylePainter, QStyleOptionButton, QStyle
+from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsDropShadowEffect, QGraphicsPixmapItem, QGraphicsScene, QStylePainter, QStyleOptionButton, QStyle
 class DragMixin:
     """Перетаскивание безрамочного окна за любое место."""
     drag_position = None
@@ -54,6 +54,11 @@ class GlassButton(QPushButton):
         self._icon_spacing = icon_spacing
         self._hover = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(18)
+        shadow.setOffset(0, 5)
+        shadow.setColor(QColor(0, 0, 0, 175))
+        self.setGraphicsEffect(shadow)
 
         if icon is not None:    # QIcon / QPixmap / путь к файлу
             self.setIcon(icon if isinstance(icon, QIcon) else QIcon(icon))
@@ -244,6 +249,11 @@ class GameSwitchButton(QPushButton):
         )
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(16)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 170))
+        self.setGraphicsEffect(shadow)
         self.setFixedSize(self.BUTTON_SIZE + self._base_padding * 2,
                           self.BUTTON_SIZE + self._base_padding * 2)
         self._visual_progress = 0.0
