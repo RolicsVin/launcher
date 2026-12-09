@@ -1,6 +1,6 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
-from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QEasingCurve, QEvent, QParallelAnimationGroup, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
 try:
@@ -279,7 +279,13 @@ class Launcher(DragMixin, QMainWindow):
 
         # Панель новостей расположена на фоне игры, за пределами чёрной панели.
         self.news_panel = NewsPanel(self._bg_pixmap, self.main_icon.pos(), parent=self)
-        self.news_panel.setGeometry(170, WINDOW_H - 325, 760, 300)
+        # Панель компактнее, но сохраняет исходные пропорции и нижний отступ.
+        self._news_panel_geometry = QRectF(270, WINDOW_H - 245, 560, 220).toRect()
+        self.news_panel.setGeometry(self._news_panel_geometry)
+        self._news_panel_opacity = QGraphicsOpacityEffect(self.news_panel)
+        self._news_panel_opacity.setOpacity(1.0)
+        self.news_panel.setGraphicsEffect(self._news_panel_opacity)
+        self._news_panel_animation = None
         self.news_panel.news_activated.connect(
             lambda url: QDesktopServices.openUrl(QUrl(url))
         )
@@ -393,13 +399,76 @@ class Launcher(DragMixin, QMainWindow):
                                   cached.get("background_image") or "",
                                   cached.get("background_video") or "")
 
+    def _animate_news_panel(self, visible):
+        """Плавно показывает или скрывает панель новостей."""
+        previous = self._news_panel_animation
+        if previous is not None:
+            previous.stop()
+            previous.deleteLater()
+            self._news_panel_animation = None
+
+        panel = self.news_panel
+        effect = self._news_panel_opacity
+        base_pos = self._news_panel_geometry.topLeft()
+        hidden_pos = base_pos + QPoint(0, 14)
+
+        if visible:
+            if not panel.isVisible():
+                panel.move(hidden_pos)
+                effect.setOpacity(0.0)
+                panel.show()
+                panel.raise_()
+            start_pos = panel.pos()
+            start_opacity = effect.opacity()
+            end_pos = base_pos
+            end_opacity = 1.0
+        else:
+            if not panel.isVisible():
+                return
+            start_pos = panel.pos()
+            start_opacity = effect.opacity()
+            end_pos = hidden_pos
+            end_opacity = 0.0
+
+        group = QParallelAnimationGroup(self)
+        position = QPropertyAnimation(panel, b"pos", group)
+        position.setDuration(280)
+        position.setStartValue(start_pos)
+        position.setEndValue(end_pos)
+        position.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible else QEasingCurve.Type.InCubic
+        )
+        opacity = QPropertyAnimation(effect, b"opacity", group)
+        opacity.setDuration(280)
+        opacity.setStartValue(start_opacity)
+        opacity.setEndValue(end_opacity)
+        opacity.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible else QEasingCurve.Type.InCubic
+        )
+        group.addAnimation(position)
+        group.addAnimation(opacity)
+
+        def finish():
+            if self._news_panel_animation is not group:
+                return
+            self._news_panel_animation = None
+            if not visible:
+                panel.hide()
+                panel.move(base_pos)
+                effect.setOpacity(1.0)
+            group.deleteLater()
+
+        group.finished.connect(finish)
+        self._news_panel_animation = group
+        group.start()
+
     def _load_news_for_manifest(self, manifest):
         """Загружает новостную ленту выбранной игры в отдельном потоке."""
         for worker in self.news_workers:
             if worker.isRunning():
                 worker.requestInterruption()
         self.news_panel.set_news([])
-        self.news_panel.hide()
+        self._animate_news_panel(False)
         if not manifest.news_url:
             log.info("Для игры %s не задана ссылка на новости", manifest.name)
             return
@@ -424,13 +493,12 @@ class Launcher(DragMixin, QMainWindow):
         self.news_panel.set_news(news)
         if news:
             self.news_panel.set_background(self._bg_pixmap, self.main_icon.pos())
-            self.news_panel.show()
-            self.news_panel.raise_()
+            self._animate_news_panel(True)
 
     def _on_news_failed(self, game_id, error):
         if self.current_manifest and self.current_manifest.id == game_id:
             log.warning("Новости игры %s недоступны: %s", game_id, error)
-            self.news_panel.hide()
+            self._animate_news_panel(False)
 
     def _on_news_worker_finished(self, worker):
         if worker in self.news_workers:
