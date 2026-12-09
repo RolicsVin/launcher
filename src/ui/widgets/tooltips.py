@@ -93,7 +93,7 @@ class TooltipBubble(QWidget):
         painter.end()
 
 
-class CustomToolTipFilter:
+class CustomToolTipFilter(QObject):
     """Intercept native Qt tooltip events and display TooltipBubble instead."""
 
     def __init__(self, application):
