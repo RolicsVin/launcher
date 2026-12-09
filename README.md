@@ -24,6 +24,33 @@ py main.py
 `launcher.py` remains a compatibility entry point. New development should use `main.py`.
 
 
+## Single-game mode
+
+Set `SINGLE_GAME_MODE = True` in `src/config.py` to run the launcher for one
+preconfigured game. This mode bypasses the master catalog and all game manifests;
+the existing multi-game mode remains the default and is selected with
+`SINGLE_GAME_MODE = False`.
+
+Configure the game directly in `src/config.py`:
+
+- `SINGLE_GAME_ID`, `SINGLE_GAME_NAME`, `SINGLE_GAME_VERSION` — game identity and version.
+- `SINGLE_GAME_ARCHIVE_URL` — ZIP package URL (optional when an installer is configured).
+- `SINGLE_GAME_INSTALLER_URL` — Inno Setup URL; takes priority over ZIP when both are set.
+- `SINGLE_GAME_INSTALLATION_MODE` — `silent` or `extract`.
+- `SINGLE_GAME_EXECUTABLE` — executable filename inside the installed game directory.
+- `SINGLE_GAME_EXECUTABLE_URL` and `SINGLE_GAME_PCK_URL` — optional standalone downloads
+  that are placed into the game directory after package installation.
+- `SINGLE_GAME_PCK_NAME` — destination filename for the PCK.
+- `SINGLE_GAME_BACKGROUND_IMAGE` and `SINGLE_GAME_BACKGROUND_VIDEO` — optional paths
+  relative to the installed game directory. Background files are read locally from the game;
+  they are not downloaded from a manifest or launcher media cache.
+- `SINGLE_GAME_NEWS_URL` — optional URL of the same JSON news format described below.
+
+Package, EXE and PCK URLs use the same supported HTTP(S), GitHub/LFS, Google Drive and
+Dropbox download transport as the multi-game installer. Leave optional URLs or background
+paths empty to disable those resources. The game still uses the normal install directory,
+settings, news panel, update action and launch flow.
+
 ## Multi-game catalog
 
 The launcher supports GitHub and Google Drive for the master catalog and per-game manifests. Configure `MASTER_MANIFEST_GITHUB_URL` and `MASTER_MANIFEST_GOOGLE_URL` in `src/config.py`. GitHub is always tried first; Google Drive is used automatically if the GitHub URL is empty or its file cannot be downloaded or parsed. Either source can be used independently. No Windows environment variable is required.
