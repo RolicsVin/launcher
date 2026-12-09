@@ -365,8 +365,13 @@ class Launcher(DragMixin, QMainWindow):
         )
         self.news_panel.hide()
 
-        # Единая мягкая тень для всех стандартных кнопок главного окна.
+        # Единая мягкая тень для стандартных кнопок главного окна.
+        # Внутренние кнопки NewsPanel исключены: на самой панели уже стоит
+        # QGraphicsOpacityEffect для fade-анимации. Вложенные эффекты на
+        # дочерних кнопках конфликтуют с композитингом родительского виджета.
         for button in self.findChildren(QPushButton):
+            if self.news_panel.isAncestorOf(button):
+                continue
             self._apply_button_shadow(button)
 
     def _init_game_catalog(self):
@@ -609,9 +614,11 @@ class Launcher(DragMixin, QMainWindow):
             # под панель новостей. Повторяем при каждом показе, поскольку
             # другие виджеты могут изменить порядок слоёв после первого show().
             self.news_panel_shadow.stackUnder(panel)
+            # Поднимаем всю панель одним слоем. Кнопки находятся внутри
+            # вложенного контейнера right; отдельный raise_() для них меняет
+            # только порядок среди соседей этого контейнера и не помогает
+            # при наложении виджетов главного окна.
             panel.raise_()
-            self.news_panel.previous_button.raise_()
-            self.news_panel.next_button.raise_()
 
             start_pos = panel.pos()
             start_opacity = effect.opacity()
