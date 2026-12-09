@@ -400,15 +400,19 @@ class Launcher(DragMixin, QMainWindow):
                 id=manifest.id, name=manifest.name,
                 manifest_url="single-game-mode",
             )
-            game_dir = os.path.join(GAMES_DIR, manifest.id)
+            # Фоны режима одной игры — ресурсы самого лаунчера, а не игры.
             image_path = (
-                os.path.join(game_dir, SINGLE_GAME_BACKGROUND_IMAGE)
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_IMAGE)
                 if SINGLE_GAME_BACKGROUND_IMAGE else ""
             )
             video_path = (
-                os.path.join(game_dir, SINGLE_GAME_BACKGROUND_VIDEO)
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_VIDEO)
                 if SINGLE_GAME_BACKGROUND_VIDEO else ""
             )
+            if image_path and not os.path.isfile(image_path):
+                log.warning("Фон лаунчера не найден: %s", image_path)
+            if video_path and not os.path.isfile(video_path):
+                log.warning("Видеофон лаунчера не найден: %s", video_path)
             self._on_catalog_loaded([(entry, manifest)], local_media={
                 manifest.id: {
                     "icon": None, "background": None,
@@ -1219,11 +1223,11 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_path = None
         if SINGLE_GAME_MODE and self.current_manifest is not None:
             image_path = (
-                os.path.join(self.state.game_path, SINGLE_GAME_BACKGROUND_IMAGE)
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_IMAGE)
                 if SINGLE_GAME_BACKGROUND_IMAGE else ""
             )
             video_path = (
-                os.path.join(self.state.game_path, SINGLE_GAME_BACKGROUND_VIDEO)
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_VIDEO)
                 if SINGLE_GAME_BACKGROUND_VIDEO else ""
             )
             self._apply_game_media(
