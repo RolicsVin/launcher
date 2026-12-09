@@ -27,7 +27,7 @@ class ManifestRepository:
         self.timeout = timeout
         self.session = requests.Session()
 
-    def _read_json(self, url) -> dict:
+    def _load_from_sources(self, url, transform):
         urls = _source_urls(url)
         if not urls:
             raise ValueError("Не задана ссылка на манифест")
@@ -45,23 +45,26 @@ class ManifestRepository:
                     raise ValueError("Файл манифеста не является корректным JSON") from exc
                 if not isinstance(payload, dict):
                     raise ValueError("Корень манифеста должен быть JSON-объектом")
-                return payload
+                # Некорректная структура GitHub тоже должна переключать на Google Drive.
+                return transform(payload)
             except Exception as exc:
                 errors.append(f"{source_url}: {exc}")
         raise RuntimeError("Не удалось загрузить манифест ни из одного источника: " + " | ".join(errors))
 
     def load_catalog(self, master_url) -> list[GameEntry]:
-        payload = self._read_json(master_url)
-        raw_games = payload.get("games")
-        if not isinstance(raw_games, list):
-            raise ValueError("В общем манифесте ожидается массив games")
-        entries = [GameEntry.from_dict(item) for item in raw_games]
-        ids = [entry.id for entry in entries]
-        if len(ids) != len(set(ids)):
-            raise ValueError("В общем манифесте обнаружены повторяющиеся id игр")
-        return entries
+        def parse_catalog(payload):
+            raw_games = payload.get("games")
+            if not isinstance(raw_games, list):
+                raise ValueError("В общем манифесте ожидается массив games")
+            entries = [GameEntry.from_dict(item) for item in raw_games]
+            ids = [entry.id for entry in entries]
+            if len(ids) != len(set(ids)):
+                raise ValueError("В общем манифесте обнаружены повторяющиеся id игр")
+            return entries
+        return self._load_from_sources(master_url, parse_catalog)
 
     def load_game(self, entry: GameEntry) -> GameManifest:
-        payload = self._read_json(entry.manifest_url)
-        game_data = payload.get("game", payload)
-        return GameManifest.from_dict(game_data, fallback_id=entry.id)
+        def parse_game(payload):
+            game_data = payload.get("game", payload)
+            return GameManifest.from_dict(game_data, fallback_id=entry.id)
+        return self._load_from_sources(entry.manifest_url, parse_game)
