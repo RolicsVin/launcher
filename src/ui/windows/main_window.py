@@ -471,7 +471,7 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_layout.addStretch(1)
 
         for entry, manifest in self.catalog_games:
-            button = GameSwitchButton(self.overview_content, button_size=120)
+            button = GameSwitchButton(self.overview_content, button_size=120, canvas_padding=12, hover_scale=1.2)
             button.setCheckable(False)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
