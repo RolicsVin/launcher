@@ -286,7 +286,7 @@ class Launcher(DragMixin, QMainWindow):
         icon_painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         icon_painter.setPen(Qt.PenStyle.NoPen)
         icon_painter.setBrush(QColor(255, 255, 255))
-        for offset in (0, 6, 12, 18):
+        for offset in (18, 12, 6, 0):
             icon_painter.drawRoundedRect(QRectF(3 + offset, 3 + offset, 15, 15), 2, 2)
         icon_painter.end()
         self.overview_toggle_button = GameSwitchButton(self, button_size=44)
