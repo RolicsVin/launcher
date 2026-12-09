@@ -10,20 +10,20 @@ APP_ID = "lake_of_souls.launcher"
 # --- режим одной игры -------------------------------------------------------
 # False: обычный каталог с мастер-манифестом и манифестами игр.
 # True: одна игра, все ссылки и метаданные задаются ниже; манифесты не используются.
-SINGLE_GAME_MODE = False
-SINGLE_GAME_ID = "lake-of-souls"
-SINGLE_GAME_NAME = "Lake of Souls"
+SINGLE_GAME_MODE = True
+SINGLE_GAME_ID = "obrazec9"
+SINGLE_GAME_NAME = "Образец №9"
 SINGLE_GAME_VERSION = "1.0.0"
-SINGLE_GAME_ARCHIVE_URL = ""       # ZIP-архив игры (при отсутствии Inno Setup).
+SINGLE_GAME_ARCHIVE_URL = "https://drive.google.com/file/d/1-pVD2uMTrvbMkEGTw8y250Z4QdWva8QH/view?usp=drive_link"       # ZIP-архив игры (при отсутствии Inno Setup).
 SINGLE_GAME_INSTALLER_URL = ""      # Inno Setup; имеет приоритет над ZIP.
 SINGLE_GAME_INSTALLATION_MODE = "silent"  # silent или extract.
-SINGLE_GAME_EXECUTABLE = "LakeOfSouls.exe"
+SINGLE_GAME_EXECUTABLE = "Obrazec_9_beta4.exe"
 SINGLE_GAME_EXECUTABLE_URL = ""    # Необязательная отдельная ссылка на EXE.
-SINGLE_GAME_PCK_NAME = "LakeOfSouls.pck"
+SINGLE_GAME_PCK_NAME = "Obrazec_9_beta4.pck"
 SINGLE_GAME_PCK_URL = ""           # Необязательная отдельная ссылка на PCK.
-SINGLE_GAME_BACKGROUND_IMAGE = "background.png"  # Относительно папки игры; пусто — отключить.
+SINGLE_GAME_BACKGROUND_IMAGE = "assets/images/background.png"  # Относительно папки игры; пусто — отключить.
 SINGLE_GAME_BACKGROUND_VIDEO = ""   # Относительно папки игры; пусто — отключить.
-SINGLE_GAME_NEWS_URL = ""           # JSON-лента новостей.
+SINGLE_GAME_NEWS_URL = "https://drive.google.com/file/d/1LslMRO4HsN3cPQYvMVRRqt9UzgJj-Cq6/view?usp=drive_link"           # JSON-лента новостей.
 
 # Ресурсы входят в сборку PyInstaller или лежат в корне репозитория.
 if getattr(sys, "frozen", False):
