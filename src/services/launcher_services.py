@@ -22,19 +22,22 @@ class InstallationService:
             return InstallationInfo(InstallationStatus.CORRUPTED)
 
 class GameService:
-    def launch(self, executable: str, engine: str = "forward") -> None:
+    def launch(self, executable: str, engine: str | None = None) -> None:
         if not os.path.isfile(executable):
             raise FileNotFoundError(executable)
-        renderers = {
-            "forward": "forward_plus",
-            "mobile": "mobile",
-            "compatibility": "gl_compatibility",
-        }
-        renderer = renderers.get(str(engine).lower())
-        if renderer is None:
-            raise ValueError(f"Неизвестный движок запуска: {engine}")
+        command = [executable]
+        if engine is not None:
+            renderers = {
+                "forward": "forward_plus",
+                "mobile": "mobile",
+                "compatibility": "gl_compatibility",
+            }
+            renderer = renderers.get(str(engine).lower())
+            if renderer is None:
+                raise ValueError(f"Неизвестный движок запуска: {engine}")
+            command.extend(["--rendering-method", renderer])
         subprocess.Popen(
-            [executable, "--rendering-method", renderer],
+            command,
             cwd=os.path.dirname(os.path.abspath(executable)),
         )
 
