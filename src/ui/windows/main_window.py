@@ -197,8 +197,7 @@ class Launcher(DragMixin, QMainWindow):
         )
 
         self.social_panel = QWidget(self)
-        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""            QWidget#socialPanel {
-                background-color: rgba(18, 20, 26, 145);
+        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""            QWidget#socialPanel {                background-color: rgba(18, 20, 26, 145);
                 border: 1px solid rgba(220, 225, 235, 75);
                 border-radius: 14px;
             }
@@ -397,8 +396,7 @@ class Launcher(DragMixin, QMainWindow):
                 "news_url": SINGLE_GAME_NEWS_URL or None,
             })
             entry = GameEntry(                id=manifest.id, name=manifest.name,
-                manifest_url="single-game-mode",
-            )
+                manifest_url="single-game-mode",            )
             game_dir = os.path.join(GAMES_DIR, manifest.id)
             image_path = (
                 os.path.join(game_dir, SINGLE_GAME_BACKGROUND_IMAGE)
@@ -597,8 +595,7 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_toggle_button.setChecked(self._overview_mode)
         if self._overview_mode:            self._animate_game_switcher(False)
             for button in self._state_buttons:
-                button.hide()
-            self._animate_news_panel(False)
+                button.hide()            self._animate_news_panel(False)
             self.overview_scroll.show()
             self.overview_scroll.raise_()
             self.overview_toggle_button.raise_()
@@ -797,8 +794,7 @@ class Launcher(DragMixin, QMainWindow):
         self.news_workers.append(worker)        worker.loaded.connect(
             lambda items, game_id=manifest.id: self._on_news_loaded(game_id, items)
         )
-        worker.failed.connect(
-            lambda error, game_id=manifest.id: self._on_news_failed(game_id, error)
+        worker.failed.connect(            lambda error, game_id=manifest.id: self._on_news_failed(game_id, error)
         )
         worker.finished.connect(
             lambda current=worker: self._on_news_worker_finished(current)
@@ -993,12 +989,12 @@ class Launcher(DragMixin, QMainWindow):
     def _update_catalog_buttons(self):
         manifest = self.current_manifest
         if not manifest:
-            return        for button in self._state_buttons:
+            return
+        for button in self._state_buttons:
             button.hide()
         executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
         pck_path = os.path.join(self.state.game_path, SINGLE_GAME_PCK_NAME) if SINGLE_GAME_MODE and SINGLE_GAME_PCK_NAME else ""
-        installation_incomplete = (
-            not executable or not os.path.isfile(executable)
+        installation_incomplete = (            not executable or not os.path.isfile(executable)
             or bool(pck_path and not os.path.isfile(pck_path))
         )
         version_file = os.path.join(self.state.game_path, ".launcher-version")
@@ -1197,8 +1193,7 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker.done.connect(self._on_catalog_install_done)
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
         self.archive_worker.finished.connect(self.archive_worker.deleteLater)
-        self.archive_worker.start()
-    def _on_catalog_install_done(self):
+        self.archive_worker.start()    def _on_catalog_install_done(self):
         try:
             os.makedirs(self.archive_install_path, exist_ok=True)
             with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
@@ -1397,8 +1392,7 @@ class Launcher(DragMixin, QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)        if event.type() == QEvent.Type.WindowStateChange:
-            # При восстановлении окно уже имеет нулевую прозрачность,
-            # оставленную анимацией сворачивания.
+            # При восстановлении окно уже имеет нулевую прозрачность,            # оставленную анимацией сворачивания.
             if not self.isMinimized() and self.isVisible():
                 self._animate_window_opacity(1.0)
 
