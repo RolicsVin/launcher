@@ -1,5 +1,5 @@
 """Application-wide custom tooltips for the launcher."""
-from PyQt6.QtCore import QEvent, QPoint, QRectF, Qt, QPropertyAnimation, QEasingCurve
+from PyQt6.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QHelpEvent
 from PyQt6.QtWidgets import (
     QApplication, QGraphicsDropShadowEffect, QLabel, QVBoxLayout, QWidget,
