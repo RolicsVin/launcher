@@ -1179,6 +1179,16 @@ class Launcher(DragMixin, QMainWindow):
         """Автоматически сравнивает локальные файлы с опубликованными хешами."""
         if not SINGLE_GAME_MODE or self.integrity_worker is not None:
             return
+        if not self.current_manifest or not os.path.isfile(os.path.join(
+            self.state.game_path, self.current_manifest.executable
+        )):
+            self._single_game_check_finished = True
+            return
+        if SINGLE_GAME_PCK_NAME and not os.path.isfile(os.path.join(
+            self.state.game_path, SINGLE_GAME_PCK_NAME
+        )):
+            self._single_game_check_finished = True
+            return
         supplemental_files = {}
         if SINGLE_GAME_PCK_URL:
             supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
