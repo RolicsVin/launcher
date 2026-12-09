@@ -280,7 +280,7 @@ class Launcher(DragMixin, QMainWindow):
         # Панель новостей расположена на фоне игры, за пределами чёрной панели.
         self.news_panel = NewsPanel(self._bg_pixmap, self.main_icon.pos(), parent=self)
         # Панель компактнее, но сохраняет исходные пропорции и нижний отступ.
-        self._news_panel_geometry = QRectF(270, WINDOW_H - 245, 560, 220).toRect()
+        self._news_panel_geometry = QRectF(270 - 110, WINDOW_H - 245 - 15, 560, 220).toRect()
         self.news_panel.setGeometry(self._news_panel_geometry)
         self._news_panel_opacity = QGraphicsOpacityEffect(self.news_panel)
         self._news_panel_opacity.setOpacity(1.0)
