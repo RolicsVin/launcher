@@ -1233,6 +1233,10 @@ class Launcher(DragMixin, QMainWindow):
 
     def _on_integrity_check_done(self, success, message):
         self.integrity_worker = None
+        if SINGLE_GAME_MODE:
+            self._single_game_update_available = not success
+            self._single_game_check_finished = True
+            self._update_catalog_buttons()
         if self.integrity_progress is not None:
             self.integrity_progress.close()
             self.integrity_progress.deleteLater()
