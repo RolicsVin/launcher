@@ -1,12 +1,87 @@
 """Matte news panel displayed over the selected game's background."""
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QVariantAnimation, QEasingCurve
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-    QSizePolicy, QVBoxLayout, QWidget, QGraphicsOpacityEffect,
+    QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from ui.widgets import MattePanel
+
+
+class SlidingImageViewer(QWidget):
+    """Image viewport with a horizontal slide transition."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumSize(180, 130)
+        self.setStyleSheet(
+            "background: rgba(0,0,0,35); border: 1px solid rgba(255,255,255,25); border-radius: 9px;"
+        )
+        self._labels = [QLabel(self), QLabel(self)]
+        for label in self._labels:
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setStyleSheet("background: transparent; border: none;")
+        self._active = 0
+        self._has_image = False
+        self._animation_group = None
+
+    def set_image(self, pixmap, direction=1):
+        if pixmap.isNull():
+            return
+        if not self._has_image:
+            self._labels[self._active].setPixmap(self._scaled(pixmap))
+            self._has_image = True
+            return
+        if self._animation_group is not None:
+            if self._animation_group.state() == self._animation_group.State.Running:
+                return
+
+        width = max(1, self.width())
+        height = max(1, self.height())
+        outgoing = self._labels[self._active]
+        incoming_index = 1 - self._active
+        incoming = self._labels[incoming_index]
+        incoming.setPixmap(self._scaled(pixmap))
+        incoming.setGeometry(direction * width, 0, width, height)
+        outgoing.setGeometry(0, 0, width, height)
+        incoming.show()
+        outgoing.show()
+
+        group = QParallelAnimationGroup(self)
+        for label, start_x, end_x in (
+            (outgoing, 0, -direction * width),
+            (incoming, direction * width, 0),
+        ):
+            animation = QPropertyAnimation(label, b"pos", group)
+            animation.setDuration(360)
+            animation.setStartValue(label.pos())
+            animation.setEndValue(label.pos().__class__(end_x, 0))
+            animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            group.addAnimation(animation)
+
+        self._animation_group = group
+        group.finished.connect(lambda: self._finish_slide(incoming_index))
+        group.start()
+
+    def _finish_slide(self, active_index):
+        self._active = active_index
+        for index, label in enumerate(self._labels):
+            label.setGeometry(self.rect())
+            label.setVisible(index == self._active)
+        self._animation_group = None
+
+    def _scaled(self, pixmap):
+        return pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for label in self._labels:
+            label.setGeometry(self.rect())
 
 
 class NewsPanel(MattePanel):
@@ -62,29 +137,12 @@ class NewsPanel(MattePanel):
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(8)
 
-        self.image_label = QLabel("Изображений пока нет", right)
-        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image_label.setMinimumSize(180, 130)
-        self.image_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.image_label.setStyleSheet("""
-            QLabel { color: rgba(255,255,255,150); background: rgba(0,0,0,35);
-                     border: 1px solid rgba(255,255,255,25); border-radius: 9px; }
-        """)
-        self._image_opacity = QGraphicsOpacityEffect(self.image_label)
-        self._image_opacity.setOpacity(1.0)
-        self.image_label.setGraphicsEffect(self._image_opacity)
-        self._image_transition = QVariantAnimation(self)
-        self._image_transition.setDuration(320)
-        self._image_transition.setStartValue(0.0)
-        self._image_transition.setEndValue(1.0)
-        self._image_transition.setEasingCurve(QEasingCurve.Type.Linear)
-        self._transition_pixmap = QPixmap()
-        self._transition_swapped = False
-        self._image_transition.valueChanged.connect(self._animate_image_transition)
-        self._image_transition.finished.connect(
-            lambda: self._image_opacity.setOpacity(1.0)
+        self.image_viewer = SlidingImageViewer(right)
+        self.image_viewer.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
-        right_layout.addWidget(self.image_label, 1)
+        self.image_label = self.image_viewer
+        right_layout.addWidget(self.image_viewer, 1)
 
         navigation = QHBoxLayout()
         navigation.setContentsMargins(0, 0, 0, 0)
@@ -146,8 +204,7 @@ class NewsPanel(MattePanel):
         else:
             self._image_index = -1
             self._current_pixmap = QPixmap()
-            self.image_label.setPixmap(QPixmap())
-            self.image_label.setText("Для новостей нет изображений")
+            self.image_label.update()
         self._update_navigation()
 
     def _activate_news(self, item):
@@ -169,45 +226,31 @@ class NewsPanel(MattePanel):
     def _show_image(self, index):
         if not self._image_entries:
             return
+        previous_index = self._image_index
         self._image_index = index % len(self._image_entries)
+        self._previous_image_index = previous_index
         next_pixmap = QPixmap(self._image_entries[self._image_index]["image_path"])
         self._update_navigation()
 
-        # Первое изображение показываем сразу. Последующие перелистывания
-        # выполняем через fade-out / замену / fade-in.
-        if self._current_pixmap.isNull() or next_pixmap.cacheKey() == self._current_pixmap.cacheKey():
-            self._image_transition.stop()
-            self._image_opacity.setOpacity(1.0)
+        if self._current_pixmap.isNull():
             self._current_pixmap = next_pixmap
-            self._render_image()
+            self.image_viewer.set_image(next_pixmap)
+            return
+        if next_pixmap.cacheKey() == self._current_pixmap.cacheKey():
             return
 
-        self._image_transition.stop()
-        self._image_opacity.setOpacity(1.0)
-        self._transition_pixmap = next_pixmap
-        self._transition_swapped = False
-        self._image_transition.start()
-
-    def _animate_image_transition(self, value):
-        progress = float(value)
-        if progress >= 0.5 and not self._transition_swapped:
-            self._current_pixmap = self._transition_pixmap
-            self._render_image()
-            self._transition_swapped = True
-        opacity = (1.0 - progress * 2.0) if progress < 0.5 else ((progress - 0.5) * 2.0)
-        self._image_opacity.setOpacity(max(0.0, min(1.0, opacity)))
+        direction = 1 if index > self._previous_image_index else -1
+        # При циклическом переходе через границу сохраняем направление кнопки.
+        if abs(index - self._previous_image_index) > 1:
+            direction = 1 if index == 0 else -1
+        self._current_pixmap = next_pixmap
+        self.image_viewer.set_image(next_pixmap, direction)
 
     def _render_image(self):
-        if self._current_pixmap.isNull():
-            self.image_label.setPixmap(QPixmap())
-            self.image_label.setText("Не удалось открыть изображение")
-            return
-        self.image_label.setText("")
-        self.image_label.setPixmap(self._current_pixmap.scaled(
-            self.image_label.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        ))
+        if not self._current_pixmap.isNull():
+            self.image_viewer._labels[self.image_viewer._active].setPixmap(
+                self.image_viewer._scaled(self._current_pixmap)
+            )
 
     def _update_navigation(self):
         enabled = len(self._image_entries) > 1
