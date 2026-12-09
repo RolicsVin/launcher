@@ -7,6 +7,23 @@ from PyQt6.QtGui import QColor
 
 APP_ID = "lake_of_souls.launcher"
 
+# --- режим одной игры -------------------------------------------------------
+# False: обычный каталог с мастер-манифестом и манифестами игр.
+# True: одна игра, все ссылки и метаданные задаются ниже; манифесты не используются.
+SINGLE_GAME_MODE = False
+SINGLE_GAME_ID = ""
+SINGLE_GAME_NAME = ""
+SINGLE_GAME_ARCHIVE_URL = ""       # ZIP-архив игры (при отсутствии Inno Setup).
+SINGLE_GAME_INSTALLER_URL = ""      # Inno Setup; имеет приоритет над ZIP.
+SINGLE_GAME_INSTALLATION_MODE = "silent"  # silent или extract.
+SINGLE_GAME_EXECUTABLE = ""
+SINGLE_GAME_EXECUTABLE_URL = ""    # Необязательная отдельная ссылка на EXE.
+SINGLE_GAME_PCK_NAME = ""
+SINGLE_GAME_PCK_URL = ""           # Необязательная отдельная ссылка на PCK.
+SINGLE_GAME_BACKGROUND_IMAGE = ""  # Относительно ресурсов лаунчера; пусто — отключить.
+SINGLE_GAME_BACKGROUND_VIDEO = ""   # Относительно ресурсов лаунчера; пусто — отключить.
+SINGLE_GAME_NEWS_URL = ""           # JSON-лента новостей.
+
 # Ресурсы входят в сборку PyInstaller или лежат в корне репозитория.
 if getattr(sys, "frozen", False):
     RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
@@ -65,6 +82,9 @@ DWMWCP_ROUND = 2
 
 GLASS_TINT = QColor(100, 80, 80)
 GLASS_BORDER = QColor(100, 100, 100, 100)
+
+# Цвет левой панели лаунчера: #RRGGBB или #AARRGGBB (с альфа-каналом).
+SIDEBAR_COLOR = "#000000"
 
 FLAT_BUTTON_STYLE = """
     QPushButton {

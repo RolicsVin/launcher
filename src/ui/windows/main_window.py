@@ -58,6 +58,8 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_path = None
         self.integrity_worker = None
         self.integrity_progress = None
+        self._single_game_update_available = False
+        self._single_game_check_finished = False
         self.catalog_games = []
         self.game_buttons = {}
         self.overview_buttons = {}
@@ -382,7 +384,46 @@ class Launcher(DragMixin, QMainWindow):
             self._apply_button_shadow(button)
 
     def _init_game_catalog(self):
-        """Загружает общий каталог и манифесты игр в фоновом потоке."""
+        """Инициализирует выбранный режим: каталог или одну игру из config.py."""
+        if SINGLE_GAME_MODE:
+            from core.catalog import GameEntry, GameManifest
+
+            manifest = GameManifest(
+                id=SINGLE_GAME_ID,
+                name=SINGLE_GAME_NAME,
+                version=None,
+                archive_url=SINGLE_GAME_ARCHIVE_URL or None,
+                installer_url=SINGLE_GAME_INSTALLER_URL or None,
+                installation_mode=SINGLE_GAME_INSTALLATION_MODE,
+                executable=SINGLE_GAME_EXECUTABLE,
+                news_url=SINGLE_GAME_NEWS_URL or None,
+            )
+            entry = GameEntry(
+                id=manifest.id, name=manifest.name,
+                manifest_url="single-game-mode",
+            )
+            # Фоны режима одной игры — ресурсы самого лаунчера, а не игры.
+            image_path = (
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_IMAGE)
+                if SINGLE_GAME_BACKGROUND_IMAGE else ""
+            )
+            video_path = (
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_VIDEO)
+                if SINGLE_GAME_BACKGROUND_VIDEO else ""
+            )
+            if image_path and not os.path.isfile(image_path):
+                log.warning("Фон лаунчера не найден: %s", image_path)
+            if video_path and not os.path.isfile(video_path):
+                log.warning("Видеофон лаунчера не найден: %s", video_path)
+            self._on_catalog_loaded([(entry, manifest)], local_media={
+                manifest.id: {
+                    "icon": None, "background": None,
+                    "background_image": image_path if os.path.isfile(image_path) else "",
+                    "background_video": video_path if os.path.isfile(video_path) else "",
+                }
+            })
+            return
+
         self.catalog_worker = CatalogWorker(
             MASTER_MANIFEST_URL, CATALOG_CACHE_PATH, self
         )
@@ -398,10 +439,13 @@ class Launcher(DragMixin, QMainWindow):
             log.error("Каталог игр: %s", error)
         self.show()
 
-    def _on_catalog_loaded(self, games):
+    def _on_catalog_loaded(self, games, local_media=None):
         self.catalog_games = games
         # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
         # картинок и фонов не должна блокировать отображение окна.
+        if local_media is not None:
+            self._on_media_preload_loaded(local_media)
+            return
         self._on_media_preload_loaded(self.preloaded_media)
         worker = MediaPreloadWorker(games, self.media_cache, self)
         self.media_preload_worker = worker
@@ -459,6 +503,10 @@ class Launcher(DragMixin, QMainWindow):
             self.game_switcher_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.game_switcher_layout.addStretch(1)
         self._rebuild_overview_buttons()
+        if SINGLE_GAME_MODE:
+            self.game_switcher.hide()
+            self.overview_scroll.hide()
+            self.overview_toggle_button.hide()
 
         for _entry, manifest in self.catalog_games:
             cached = self.preloaded_media.get(manifest.id, {})
@@ -477,6 +525,8 @@ class Launcher(DragMixin, QMainWindow):
             self._select_catalog_game(
                 selected_item, self.game_buttons.get(selected_manifest.id)
             )
+        if SINGLE_GAME_MODE:
+            self._start_single_game_update_check()
         self.show()
 
     def _select_catalog_game(self, item, button=None):
@@ -489,7 +539,8 @@ class Launcher(DragMixin, QMainWindow):
             if widget:
                 widget.setChecked(widget is button)
         self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
-        self.state.remote_version = manifest.version
+        if not SINGLE_GAME_MODE:
+            self.state.remote_version = manifest.version
         self.save_settings()
         self.update_button()
 
@@ -961,14 +1012,20 @@ class Launcher(DragMixin, QMainWindow):
         for button in self._state_buttons:
             button.hide()
         executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
-        version_file = os.path.join(self.state.game_path, ".launcher-version")
-        installed_version = ""
-        try:
-            with open(version_file, encoding="utf-8") as stream:
-                installed_version = stream.read().strip()
-        except OSError:
-            pass
-        if not executable or not os.path.isfile(executable):
+        pck_path = os.path.join(self.state.game_path, SINGLE_GAME_PCK_NAME) if SINGLE_GAME_MODE and SINGLE_GAME_PCK_NAME else ""
+        installation_incomplete = (
+            not executable or not os.path.isfile(executable)
+            or bool(pck_path and not os.path.isfile(pck_path))
+        )
+        installed_version = None
+        if not SINGLE_GAME_MODE:
+            version_file = os.path.join(self.state.game_path, ".launcher-version")
+            try:
+                with open(version_file, encoding="utf-8") as stream:
+                    installed_version = stream.read().strip()
+            except OSError:
+                pass
+        if installation_incomplete:
             self.update_game_action.setVisible(False)
             self.load_game.setText("Установить")
             self.load_game.setEnabled(True)
@@ -980,7 +1037,8 @@ class Launcher(DragMixin, QMainWindow):
             self.options_button.show()
             self.play_button.show()
             self.update_game_action.setVisible(
-                installed_version != manifest.version
+                self._single_game_update_available if SINGLE_GAME_MODE
+                else installed_version != manifest.version
             )
             self.play_button.raise_()
             self.options_button.raise_()
@@ -1085,13 +1143,23 @@ class Launcher(DragMixin, QMainWindow):
                                 "Ярлык игры добавлен на рабочий стол.")
 
     def check_game_integrity(self):
-        """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
+        """Сверяет SHA-256 локальных файлов с удалёнными файлами релиза."""
         if self.current_manifest is None or self.integrity_worker is not None:
             return
-        if not self.current_manifest.archive_url:
+        supplemental_files = {}
+        if SINGLE_GAME_MODE:
+            if SINGLE_GAME_PCK_URL:
+                supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+            if SINGLE_GAME_EXECUTABLE_URL:
+                supplemental_files[self.current_manifest.executable] = SINGLE_GAME_EXECUTABLE_URL
+        verification_archive_url = (
+            None if SINGLE_GAME_MODE and SINGLE_GAME_INSTALLER_URL
+            else self.current_manifest.archive_url
+        )
+        if not verification_archive_url and not supplemental_files:
             QMessageBox.information(
                 self, "Проверка целостности",
-                "Для этой игры в манифесте не задан ZIP-архив."
+                "Не заданы ссылки на архив или отдельные файлы для проверки."
             )
             return
         self.integrity_progress = QProgressDialog(
@@ -1103,14 +1171,80 @@ class Launcher(DragMixin, QMainWindow):
         self.integrity_progress.show()
 
         self.integrity_worker = IntegrityCheckWorker(
-            self.current_manifest.archive_url, self.state.game_path, self)
+            verification_archive_url, self.state.game_path,
+            supplemental_files=supplemental_files, parent=self)
         self.integrity_worker.progress.connect(self.integrity_progress.setValue)
         self.integrity_worker.completed.connect(self._on_integrity_check_done)
+        self.integrity_worker.failed.connect(self._on_integrity_check_failed)
         self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
         self.integrity_worker.start()
 
+    def _start_single_game_update_check(self):
+        """Автоматически сравнивает локальные файлы с опубликованными хешами."""
+        if not SINGLE_GAME_MODE or self.integrity_worker is not None:
+            return
+        if not self.current_manifest or not os.path.isfile(os.path.join(
+            self.state.game_path, self.current_manifest.executable
+        )):
+            self._single_game_check_finished = True
+            return
+        if SINGLE_GAME_PCK_NAME and not os.path.isfile(os.path.join(
+            self.state.game_path, SINGLE_GAME_PCK_NAME
+        )):
+            self._single_game_check_finished = True
+            return
+        supplemental_files = {}
+        if SINGLE_GAME_PCK_URL:
+            supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+        if SINGLE_GAME_EXECUTABLE_URL:
+            supplemental_files[SINGLE_GAME_EXECUTABLE] = SINGLE_GAME_EXECUTABLE_URL
+        verification_archive_url = (
+            None if SINGLE_GAME_INSTALLER_URL
+            else self.current_manifest.archive_url if self.current_manifest else None
+        )
+        if not self.current_manifest or (
+            not verification_archive_url and not supplemental_files
+        ):
+            log.warning("Для режима одной игры не настроены источники проверки хешей")
+            self._single_game_check_finished = True
+            return
+        self.integrity_worker = IntegrityCheckWorker(
+            verification_archive_url, self.state.game_path,
+            supplemental_files=supplemental_files, parent=self)
+        self.integrity_worker.progress.connect(
+            lambda value: log.debug("Проверка обновления: %s%%", value)
+        )
+        self.integrity_worker.completed.connect(
+            self._on_single_game_update_check_done
+        )
+        self.integrity_worker.failed.connect(
+            self._on_single_game_update_check_failed
+        )
+        self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
+        self.integrity_worker.start()
+
+    def _on_single_game_update_check_done(self, files_match, message):
+        self.integrity_worker = None
+        self._single_game_check_finished = True
+        self._single_game_update_available = not files_match
+        if not files_match:
+            log.info("Обнаружено обновление игры: %s", message)
+        else:
+            log.info("Файлы игры актуальны (SHA-256 совпадает)")
+        self._update_catalog_buttons()
+
+    def _on_single_game_update_check_failed(self, error):
+        self.integrity_worker = None
+        self._single_game_check_finished = True
+        log.warning("Не удалось проверить обновление игры: %s", error)
+        self._update_catalog_buttons()
+
     def _on_integrity_check_done(self, success, message):
         self.integrity_worker = None
+        if SINGLE_GAME_MODE:
+            self._single_game_update_available = not success
+            self._single_game_check_finished = True
+            self._update_catalog_buttons()
         if self.integrity_progress is not None:
             self.integrity_progress.close()
             self.integrity_progress.deleteLater()
@@ -1119,6 +1253,14 @@ class Launcher(DragMixin, QMainWindow):
             QMessageBox.information(self, "Проверка завершена", message)
         else:
             QMessageBox.warning(self, "Проблемы с файлами игры", message)
+
+    def _on_integrity_check_failed(self, error):
+        self.integrity_worker = None
+        if self.integrity_progress is not None:
+            self.integrity_progress.close()
+            self.integrity_progress.deleteLater()
+            self.integrity_progress = None
+        QMessageBox.warning(self, "Проверка не выполнена", error)
 
     def confirm_delete_game(self):
         if self.current_manifest is None:
@@ -1140,10 +1282,17 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_path = self.state.game_path
         self.load_game.setEnabled(False)
         self.load_game.setText("Скачивание 0%")
+        supplemental_files = {}
+        if SINGLE_GAME_MODE:
+            if SINGLE_GAME_PCK_URL:
+                supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+            if SINGLE_GAME_EXECUTABLE_URL:
+                supplemental_files[manifest.executable] = SINGLE_GAME_EXECUTABLE_URL
         self.archive_worker = ArchiveInstallWorker(
             manifest.archive_url, self.archive_install_path,
             installer_url=manifest.installer_url,
             installation_mode=manifest.installation_mode,
+            supplemental_files=supplemental_files,
             parent=self)
         self.archive_worker.progress.connect(
             lambda value: self.load_game.setText(f"Скачивание {value}%")
@@ -1154,15 +1303,33 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker.start()
 
     def _on_catalog_install_done(self):
-        try:
-            os.makedirs(self.archive_install_path, exist_ok=True)
-            with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
-                stream.write(self.archive_install_game.version)
-        except OSError as error:
-            log.error("Не удалось сохранить версию игры: %s", error)
+        if not SINGLE_GAME_MODE:
+            try:
+                os.makedirs(self.archive_install_path, exist_ok=True)
+                with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
+                    stream.write(self.archive_install_game.version)
+            except OSError as error:
+                log.error("Не удалось сохранить версию игры: %s", error)
+        else:
+            self._single_game_update_available = False
+            self._single_game_check_finished = True
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
+        if SINGLE_GAME_MODE and self.current_manifest is not None:
+            image_path = (
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_IMAGE)
+                if SINGLE_GAME_BACKGROUND_IMAGE else ""
+            )
+            video_path = (
+                os.path.join(RESOURCE_DIR, SINGLE_GAME_BACKGROUND_VIDEO)
+                if SINGLE_GAME_BACKGROUND_VIDEO else ""
+            )
+            self._apply_game_media(
+                self.current_manifest.id, "", "", "image",
+                image_path if os.path.isfile(image_path) else "",
+                video_path if os.path.isfile(video_path) else "",
+            )
         self._update_catalog_buttons()
 
     def _on_catalog_install_failed(self, error):
@@ -1363,7 +1530,7 @@ class Launcher(DragMixin, QMainWindow):
         # боковое меню
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(QColor(0, 0, 0))
+        painter.setBrush(QColor(SIDEBAR_COLOR))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(QRectF(25, 25, 104, 750), 16, 16)
         painter.end()

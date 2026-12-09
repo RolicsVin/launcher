@@ -18,11 +18,13 @@ class ArchiveInstallWorker(QThread):
 
     def __init__(self, archive_url: str | None, install_dir: str,
                  installer_url: str | None = None,
-                 installation_mode: str = "silent", parent=None):
+                 installation_mode: str = "silent",
+                 supplemental_files: dict[str, str] | None = None, parent=None):
         super().__init__(parent)
         self.archive_url = archive_url
         self.installer_url = installer_url
         self.installation_mode = installation_mode
+        self.supplemental_files = dict(supplemental_files or {})
         self.install_dir = os.path.abspath(install_dir)
         self._process = None
 
@@ -133,6 +135,24 @@ class ArchiveInstallWorker(QThread):
             staging = tempfile.mkdtemp(prefix=".launcher-install-", dir=parent)
             extract_dir = os.path.join(staging, "payload")
             os.makedirs(extract_dir)
+
+            # Сначала скачиваем дополнительные файлы: сбой сети не должен
+            # затрагивать уже установленную версию игры.
+            staged_files = []
+            for filename, url in self.supplemental_files.items():
+                safe_name = os.path.basename(filename)
+                if not safe_name or safe_name != filename:
+                    raise RuntimeError(f"Некорректное имя дополнительного файла: {filename}")
+                staged_path = os.path.join(staging, safe_name)
+                download_file(
+                    url, staged_path,
+                    on_progress=lambda value: self.progress.emit(int(value * 20)),
+                    should_stop=self.isInterruptionRequested,
+                )
+                staged_files.append((staged_path, safe_name))
+                if self.isInterruptionRequested():
+                    return
+
             if self.installer_url:
                 installer_path = os.path.join(staging, "setup.exe")
                 download_file(
@@ -170,6 +190,7 @@ class ArchiveInstallWorker(QThread):
                 )
             if self.isInterruptionRequested():
                 return
+
             if not installed_directly:
                 children = os.listdir(extract_dir)
                 if not children:
@@ -178,6 +199,8 @@ class ArchiveInstallWorker(QThread):
                 if len(children) == 1 and os.path.isdir(os.path.join(extract_dir, children[0])):
                     payload = os.path.join(extract_dir, children[0])
                 self._commit_payload(payload, self.install_dir)
+            for staged_path, filename in staged_files:
+                shutil.copy2(staged_path, os.path.join(self.install_dir, filename))
             self.progress.emit(100)
             self.done.emit()
         except InterruptedError:

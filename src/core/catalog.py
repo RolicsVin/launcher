@@ -7,7 +7,7 @@ from typing import Any
 class GameManifest:
     id: str
     name: str
-    version: str
+    version: str | None
     archive_url: str | None
     executable: str
     installer_url: str | None = None
