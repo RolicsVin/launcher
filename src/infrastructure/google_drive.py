@@ -1,12 +1,9 @@
 """Google Drive transport and streamed file downloads, including Git LFS."""
 import hashlib
-import json
 import os
 import re
 import requests
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
-
-
 
 
 def drive_direct_url(share_url: str) -> str:
