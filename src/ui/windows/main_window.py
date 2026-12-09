@@ -391,7 +391,7 @@ class Launcher(DragMixin, QMainWindow):
             manifest = GameManifest(
                 id=SINGLE_GAME_ID,
                 name=SINGLE_GAME_NAME,
-                version="",
+                version=None,
                 archive_url=SINGLE_GAME_ARCHIVE_URL or None,
                 installer_url=SINGLE_GAME_INSTALLER_URL or None,
                 installation_mode=SINGLE_GAME_INSTALLATION_MODE,
