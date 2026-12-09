@@ -189,7 +189,7 @@ preview images are stored in the launcher's media cache.
 
 Supported master manifest fields: `games` (array of objects with `id`, `name`, and
 `manifest_url` / `manifest` / `url`). Supported game manifest fields: `id`, `name`,
-`version`, optional `installer_url` / `installer` / `setup_url`,
+`version`, optional `engine` (`forward`, `mobile` or `compatibility`; defaults to `forward` / Godot Forward+), optional `installer_url` / `installer` / `setup_url`,
 optional `installation_mode` (`silent` or `extract`), optional
 `archive_url` / `archive` / `download_url` / `zip_url`, `executable`,
 `icon_url` / `icon`, `background_url`, `background_image_url`, `background_video_url`, `background`, and optional `news_url`.
