@@ -8,8 +8,10 @@ class GameManifest:
     id: str
     name: str
     version: str
-    archive_url: str
+    archive_url: str | None
     executable: str
+    installer_url: str | None = None
+    installation_mode: str = "silent"
     icon_url: str | None = None
     background_url: str | None = None
     background_image_url: str | None = None
@@ -27,9 +29,17 @@ class GameManifest:
         archive = data.get("archive_url") or data.get("archive") or data.get("download_url") or data.get("zip_url")
         if isinstance(archive, dict):
             archive = archive.get("url")
+        installer = data.get("installer_url") or data.get("installer") or data.get("setup_url")
+        if isinstance(installer, dict):
+            installer = installer.get("url")
+        mode = str(data.get("installation_mode") or data.get("install_mode") or "silent").strip().lower()
+        mode_aliases = {"extract": "extract", "unpack": "extract", "silent": "silent", "install": "silent"}
+        if mode not in mode_aliases:
+            raise ValueError(f"Неизвестный режим установки: {mode}. Допустимы extract и silent")
+        mode = mode_aliases[mode]
         executable = data.get("executable") or data.get("executable_name") or ""
-        if not game_id or not name or not archive:
-            raise ValueError("В манифесте игры обязательны поля id, name и archive_url")
+        if not game_id or not name or not (archive or installer):
+            raise ValueError("В манифесте игры обязательны поля id, name и хотя бы одна ссылка: archive_url или installer_url")
         background = data.get("background")
         background_url = data.get("background_url")
         background_type = str(data.get("background_type") or "").lower()
@@ -86,8 +96,10 @@ class GameManifest:
             id=game_id,
             name=name,
             version=str(data.get("version") or "1.0.0"),
-            archive_url=str(archive),
+            archive_url=str(archive) if archive else None,
             executable=str(executable),
+            installer_url=str(installer) if installer else None,
+            installation_mode=mode,
             icon_url=icon,
             background_url=background_url,
             background_image_url=background_image_url,
