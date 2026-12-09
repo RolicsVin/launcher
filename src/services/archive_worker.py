@@ -47,25 +47,27 @@ class ArchiveInstallWorker(QThread):
         )
 
     def _run_process(self, command, progress_start=65, progress_end=99):
-        self._process = subprocess.Popen(
-            command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", errors="replace"
-        )
-        progress = progress_start
-        while self._process.poll() is None:
-            if self.isInterruptionRequested():
-                self._process.terminate()
-                try:
-                    self._process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    self._process.kill()
-                raise InterruptedError("Установка отменена")
-            progress = min(progress_end, progress + 1)
-            self.progress.emit(progress)
-            time.sleep(0.35)
-        stderr = self._process.stderr.read() if self._process.stderr else ""
-        code = self._process.returncode
-        self._process = None
+        # A file-backed log prevents a full stderr pipe from blocking the child process.
+        with tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as error_log:
+            self._process = subprocess.Popen(
+                command, stdout=subprocess.DEVNULL, stderr=error_log
+            )
+            progress = progress_start
+            while self._process.poll() is None:
+                if self.isInterruptionRequested():
+                    self._process.terminate()
+                    try:
+                        self._process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        self._process.kill()
+                    raise InterruptedError("Установка отменена")
+                progress = min(progress_end, progress + 1)
+                self.progress.emit(progress)
+                time.sleep(0.35)
+            code = self._process.returncode
+            self._process = None
+            error_log.seek(0)
+            stderr = error_log.read()
         if code:
             detail = stderr.strip()[-1500:]
             raise RuntimeError(detail or f"Внешняя программа завершилась с кодом {code}")
