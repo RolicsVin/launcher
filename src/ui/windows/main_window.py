@@ -1079,7 +1079,7 @@ class Launcher(DragMixin, QMainWindow):
         self.engine_action_group.setExclusive(True)
         self.engine_actions = {}
         for engine_key, engine_label in (
-            ("default", "По умолчанию (из манифеста)"),
+            ("default", "По умолчанию (настройки игры)"),
             ("forward", "Forward+"),
             ("mobile", "Mobile"),
             ("compatibility", "Compatibility"),
@@ -1124,10 +1124,8 @@ class Launcher(DragMixin, QMainWindow):
 
     def _effective_game_engine(self):
         if self.current_manifest is None:
-            return "forward"
-        return self.game_engine_overrides.get(
-            self.current_manifest.id, self.current_manifest.engine
-        )
+            return None
+        return self.game_engine_overrides.get(self.current_manifest.id)
 
     def _refresh_game_engine_menu(self):
         if self.current_manifest is None:
