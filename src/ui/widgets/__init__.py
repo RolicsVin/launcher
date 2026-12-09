@@ -10,7 +10,7 @@ from config import (
     SPARK_SIZE,
     SPARK_RATE,
 )
-from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve
+from PyQt6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, QElapsedTimer, QVariantAnimation, QEasingCurve, pyqtProperty
 from PyQt6.QtGui import QColor, QCursor, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QPushButton, QWidget, QGraphicsBlurEffect, QGraphicsDropShadowEffect, QGraphicsPixmapItem, QGraphicsScene, QStylePainter, QStyleOptionButton, QStyle
 class DragMixin:
@@ -253,7 +253,9 @@ class GameSwitchButton(QPushButton):
         shadow.setBlurRadius(16)
         shadow.setOffset(0, 4)
         shadow.setColor(QColor(0, 0, 0, 170))
+        self._shadow_effect = shadow
         self.setGraphicsEffect(shadow)
+        self._visual_opacity = 1.0
         self.setFixedSize(self.BUTTON_SIZE + self._base_padding * 2,
                           self.BUTTON_SIZE + self._base_padding * 2)
         self._visual_progress = 0.0
@@ -301,6 +303,18 @@ class GameSwitchButton(QPushButton):
         super().leaveEvent(event)
         self._update_visual_state()
 
+    def visualOpacity(self):
+        return self._visual_opacity
+
+    def setVisualOpacity(self, value):
+        self._visual_opacity = max(0.0, min(1.0, float(value)))
+        self._shadow_effect.setColor(
+            QColor(0, 0, 0, round(170 * self._visual_opacity))
+        )
+        self.update()
+
+    visualOpacity = pyqtProperty(float, fget=visualOpacity, fset=setVisualOpacity)
+
     def paintEvent(self, event):
         progress = self._visual_progress
         button_rect = self._button_rect()
@@ -308,6 +322,7 @@ class GameSwitchButton(QPushButton):
 
         painter = QStylePainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(self._visual_opacity)
         painter.translate(center)
         scale = 1.0 + (self.HOVER_SCALE - 1.0) * progress
         painter.scale(scale, scale)
