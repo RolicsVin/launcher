@@ -546,9 +546,17 @@ class Launcher(DragMixin, QMainWindow):
         self.update_button()
 
         cached = self.preloaded_media.get(manifest.id, {})
-        self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type,
-                                  cached.get("background_image") or "",
-                                  cached.get("background_video") or "")
+        preview_is_target = (
+            getattr(self, "_overview_preview_game_id", None) == manifest.id
+        )
+        self._overview_preview_game_id = None
+        self._apply_game_media(
+            manifest.id, "", cached.get("background") or "",
+            manifest.background_type,
+            cached.get("background_image") or "",
+            cached.get("background_video") or "",
+            preserve_displayed_background=preview_is_target,
+        )
 
     def _rebuild_overview_buttons(self):
         """Создаёт крупные кнопки с центральными фрагментами фонов игр."""
@@ -604,7 +612,7 @@ class Launcher(DragMixin, QMainWindow):
     def _toggle_overview_mode(self, *_):
         self._set_overview_mode(not self._overview_mode)
 
-    def _set_overview_mode(self, enabled):
+    def _set_overview_mode(self, enabled, restore_background=True):
         self._overview_mode = bool(enabled)
         self.overview_toggle_button.setChecked(self._overview_mode)
         if self._overview_mode:
@@ -619,7 +627,9 @@ class Launcher(DragMixin, QMainWindow):
             self.overview_scroll.hide()
             self._animate_game_switcher(True)
             self.update_button()
-            if self.current_manifest is not None:
+            # При выборе игры из обзора не возвращаем старый фон:
+            # предпросмотр уже показывает целевую игру.
+            if restore_background and self.current_manifest is not None:
                 self._preview_overview_background(self.current_manifest)
 
     def _animate_game_switcher(self, visible):
@@ -688,6 +698,8 @@ class Launcher(DragMixin, QMainWindow):
             cached.get("background_video") or "",
         )
         self.current_manifest = previous_manifest
+        if self._overview_mode:
+            self._overview_preview_game_id = manifest.id
 
     def _restore_overview_background_if_needed(self):
         if not self._overview_mode:
@@ -698,7 +710,9 @@ class Launcher(DragMixin, QMainWindow):
             self._preview_overview_background(self.current_manifest)
 
     def _choose_overview_game(self, item, button):
-        self._set_overview_mode(False)
+        # Сохраняем уже показанный предпросмотр до выбора игры.
+        # Иначе выход из обзора сначала вернёт предыдущий фон.
+        self._set_overview_mode(False, restore_background=False)
         self._select_catalog_game(item, self.game_buttons.get(item[1].id))
 
     def eventFilter(self, watched, event):
@@ -899,7 +913,7 @@ class Launcher(DragMixin, QMainWindow):
 
     def _apply_game_media(
         self, game_id, icon_path, background_path, background_type,
-        image_path="", video_path=""
+        image_path="", video_path="", preserve_displayed_background=False
     ):
         # Иконка относится к конкретной кнопке и должна обновляться даже для
         # игры, которая в данный момент не выбрана.
@@ -948,6 +962,16 @@ class Launcher(DragMixin, QMainWindow):
         )
         has_both = bool(image_path and video_path)
         self.background_mode_button.setVisible(has_both)
+        if preserve_displayed_background:
+            # Целевой фон уже отображается в предпросмотре. Не запускаем
+            # fade-переход и не перезапускаем видеопоток с начала.
+            self.background_mode_button.setText(
+                "Фон: Картинка ▾" if self._background_mode == "image"
+                else "Фон: Видео ▾"
+            )
+            self.background_image_action.setEnabled(bool(image_path))
+            self.background_video_action.setEnabled(bool(video_path))
+            return
         self._set_background_mode(self._background_mode, animate=True)
 
     def _set_background_mode(self, mode, animate=True):
