@@ -1152,7 +1152,11 @@ class Launcher(DragMixin, QMainWindow):
                 supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
             if SINGLE_GAME_EXECUTABLE_URL:
                 supplemental_files[self.current_manifest.executable] = SINGLE_GAME_EXECUTABLE_URL
-        if not self.current_manifest.archive_url and not supplemental_files:
+        verification_archive_url = (
+            None if SINGLE_GAME_MODE and SINGLE_GAME_INSTALLER_URL
+            else self.current_manifest.archive_url
+        )
+        if not verification_archive_url and not supplemental_files:
             QMessageBox.information(
                 self, "Проверка целостности",
                 "Не заданы ссылки на архив или отдельные файлы для проверки."
@@ -1167,7 +1171,7 @@ class Launcher(DragMixin, QMainWindow):
         self.integrity_progress.show()
 
         self.integrity_worker = IntegrityCheckWorker(
-            self.current_manifest.archive_url, self.state.game_path,
+            verification_archive_url, self.state.game_path,
             supplemental_files=supplemental_files, parent=self)
         self.integrity_worker.progress.connect(self.integrity_progress.setValue)
         self.integrity_worker.completed.connect(self._on_integrity_check_done)
@@ -1194,14 +1198,18 @@ class Launcher(DragMixin, QMainWindow):
             supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
         if SINGLE_GAME_EXECUTABLE_URL:
             supplemental_files[SINGLE_GAME_EXECUTABLE] = SINGLE_GAME_EXECUTABLE_URL
+        verification_archive_url = (
+            None if SINGLE_GAME_INSTALLER_URL
+            else self.current_manifest.archive_url if self.current_manifest else None
+        )
         if not self.current_manifest or (
-            not self.current_manifest.archive_url and not supplemental_files
+            not verification_archive_url and not supplemental_files
         ):
             log.warning("Для режима одной игры не настроены источники проверки хешей")
             self._single_game_check_finished = True
             return
         self.integrity_worker = IntegrityCheckWorker(
-            self.current_manifest.archive_url, self.state.game_path,
+            verification_archive_url, self.state.game_path,
             supplemental_files=supplemental_files, parent=self)
         self.integrity_worker.progress.connect(
             lambda value: log.debug("Проверка обновления: %s%%", value)
