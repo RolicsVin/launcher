@@ -2,7 +2,7 @@
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QParallelAnimationGroup, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QVBoxLayout, QWidget, QWidgetAction
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -349,6 +349,10 @@ class Launcher(DragMixin, QMainWindow):
             lambda url: QDesktopServices.openUrl(QUrl(url))
         )
         self.news_panel.hide()
+
+        # Единая мягкая тень для всех стандартных кнопок главного окна.
+        for button in self.findChildren(QPushButton):
+            self._apply_button_shadow(button)
 
     def _init_game_catalog(self):
         """Загружает общий каталог и манифесты игр в фоновом потоке."""
@@ -1091,6 +1095,15 @@ class Launcher(DragMixin, QMainWindow):
             button.set_background(self._bg_pixmap, self.main_icon.pos())
         if hasattr(self, "news_panel"):
             self.news_panel.set_background(self._bg_pixmap, self.main_icon.pos())
+
+    @staticmethod
+    def _apply_button_shadow(button):
+        """Добавляет мягкую тень стандартной кнопке."""
+        shadow = QGraphicsDropShadowEffect(button)
+        shadow.setBlurRadius(16)
+        shadow.setOffset(0, 4)
+        shadow.setColor(QColor(0, 0, 0, 170))
+        button.setGraphicsEffect(shadow)
 
     def _glass_button(self, text, size, pos, icon=None, icon_size=35,
                       font=None, handler=None, radius=30) -> GlassButton:
