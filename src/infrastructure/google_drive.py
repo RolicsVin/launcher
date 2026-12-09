@@ -78,6 +78,8 @@ def _parse_lfs_pointer(data: bytes):
 def _stream_response(response, output, total, on_progress=None,
                      should_stop=None, expected_sha256=None):
     done = 0
+    if on_progress:
+        on_progress(0.0)
     digest = hashlib.sha256() if expected_sha256 else None
     for chunk in response.iter_content(chunk_size=1024 * 1024):
         if should_stop and should_stop():
@@ -97,6 +99,8 @@ def _stream_response(response, output, total, on_progress=None,
         )
     if expected_sha256 and digest.hexdigest() != expected_sha256:
         raise RuntimeError("Контрольная сумма Git LFS-файла не совпадает")
+    if on_progress:
+        on_progress(1.0)
     return True
 
 
@@ -165,6 +169,8 @@ def download_file(share_url: str, dest: str, on_progress=None,
     """Скачивает файл потоково; Git LFS pointers автоматически разрешаются."""
     tmp = dest + ".part"
     raw_url = drive_direct_url(share_url)
+    if on_progress:
+        on_progress(0.0)
     try:
         with requests.get(raw_url, stream=True, timeout=(30, 120)) as response:
             response.raise_for_status()
@@ -207,6 +213,8 @@ def download_file(share_url: str, dest: str, on_progress=None,
                     raise RuntimeError(
                         f"Файл скачан не полностью: получено {done} из {total} байт"
                     )
+                if on_progress:
+                    on_progress(1.0)
 
         if should_stop and should_stop():
             return
