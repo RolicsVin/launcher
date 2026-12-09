@@ -226,7 +226,8 @@ class GameSwitchButton(QPushButton):
     """
 
     BUTTON_SIZE = 76
-    CANVAS_PADDING = 6
+    # Дополнительный запас нужен для обводки с учётом hover-масштабирования.
+    CANVAS_PADDING = 8
 
     def __init__(self, parent=None, button_size=None, canvas_padding=None, hover_scale=1.075):
         super().__init__(parent)
