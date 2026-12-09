@@ -70,7 +70,7 @@ class IntegrityCheckWorker(QThread):
                                     for parts in first_parts)
                         )
                         for item in files:
-                            archive_member = PurePosixPath(item.filename.replace("\\\\", "/"))
+                            archive_member = PurePosixPath(item.filename.replace("\\", "/"))
                             parts = archive_member.parts
                             if (not parts or archive_member.is_absolute()
                                     or any(part in ("..", "") for part in parts)
@@ -78,10 +78,9 @@ class IntegrityCheckWorker(QThread):
                                 raise RuntimeError("Архив содержит небезопасный путь")
                             relative_parts = parts[1:] if strip_root else parts
                             if relative_parts:
-                                checks.append((
-                                    "/".join(relative_parts),
-                                    lambda member=item, source=archive: self._hash_stream(source.open(member)),
-                                ))
+                                with archive.open(item) as source:
+                                    remote_hash = self._hash_stream(source)
+                                checks.append(("/".join(relative_parts), remote_hash))
 
                 for filename, url in self.supplemental_files.items():
                     safe_name = os.path.basename(filename)
@@ -109,12 +108,8 @@ class IntegrityCheckWorker(QThread):
                     if not os.path.isfile(local_path):
                         mismatches.append(f"Отсутствует: {relative_name}")
                     else:
-                        if callable(expected_hash):
-                            actual_remote_hash = expected_hash()
-                        else:
-                            actual_remote_hash = expected_hash
                         local_hash = self._hash_file(local_path)
-                        if local_hash != actual_remote_hash:
+                        if local_hash != expected_hash:
                             mismatches.append(f"Хеш отличается: {relative_name}")
                     self.progress.emit(90 + int((index + 1) / total * 10))
 
