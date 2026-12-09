@@ -1,5 +1,9 @@
-"""Loads a game's news feed and caches its optional preview images."""
+"""Loads a game's news feed with persistent stale-while-revalidate caching."""
+import hashlib
+import json
 import logging
+import os
+import time
 
 import requests
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -7,6 +11,9 @@ from PyQt6.QtCore import QThread, pyqtSignal
 from infrastructure.google_drive import drive_direct_url
 
 log = logging.getLogger("launcher")
+
+# Не чаще одного сетевого обновления на одну ленту за этот интервал.
+NEWS_CACHE_TTL = 10 * 60
 
 
 class NewsWorker(QThread):
@@ -17,11 +24,67 @@ class NewsWorker(QThread):
         super().__init__(parent)
         self.news_url = news_url
         self.media_cache = media_cache
+        self.cache_path = self._make_cache_path(news_url, media_cache.cache_dir)
+
+    @staticmethod
+    def _make_cache_path(news_url, cache_dir):
+        key = hashlib.sha256(news_url.encode("utf-8")).hexdigest()
+        directory = os.path.join(cache_dir, "news")
+        os.makedirs(directory, exist_ok=True)
+        return os.path.join(directory, key + ".json")
+
+    def _read_cache(self):
+        try:
+            with open(self.cache_path, encoding="utf-8") as stream:
+                payload = json.load(stream)
+            news = payload.get("news")
+            checked_at = float(payload.get("checked_at", 0))
+            if not isinstance(news, list):
+                return None, 0
+            valid_news = [
+                item for item in news
+                if isinstance(item, dict)
+                and isinstance(item.get("title"), str)
+                and isinstance(item.get("url"), str)
+            ]
+            return valid_news, checked_at
+        except (OSError, ValueError, TypeError, AttributeError):
+            return None, 0
+
+    def _write_cache(self, news, checked_at=None):
+        temporary = self.cache_path + ".tmp"
+        payload = {
+            "checked_at": checked_at if checked_at is not None else time.time(),
+            "news": news,
+        }
+        try:
+            with open(temporary, "w", encoding="utf-8") as stream:
+                json.dump(payload, stream, ensure_ascii=False, indent=2)
+            os.replace(temporary, self.cache_path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
 
     def run(self):
         if not self.news_url:
             self.loaded.emit([])
             return
+
+        cached_news, checked_at = self._read_cache()
+        has_cache = cached_news is not None
+        if has_cache:
+            # Сразу показываем ранее загруженную ленту, не ожидая сеть.
+            self.loaded.emit(cached_news)
+            if time.time() - checked_at < NEWS_CACHE_TTL:
+                return
+            if self.isInterruptionRequested():
+                return
+            # Фиксируем попытку до запроса: быстрое переключение игр не
+            # запускает параллельное повторное обновление одной и той же ленты.
+            try:
+                self._write_cache(cached_news)
+            except OSError as error:
+                log.warning("Не удалось обновить время проверки кеша новостей: %s", error)
 
         try:
             with requests.get(
@@ -72,9 +135,16 @@ class NewsWorker(QThread):
                     "image_path": image_path,
                 })
 
-            if not self.isInterruptionRequested():
-                self.loaded.emit(news)
+            if self.isInterruptionRequested():
+                return
+            self._write_cache(news)
+            # Если кеш был показан ранее, повторный сигнал обновит панель
+            # только при фактическом завершении свежей загрузки.
+            self.loaded.emit(news)
         except Exception as error:
-            if not self.isInterruptionRequested():
-                log.warning("Не удалось загрузить новости (%s): %s", self.news_url, error)
+            if self.isInterruptionRequested():
+                return
+            log.warning("Не удалось обновить новости (%s): %s", self.news_url, error)
+            # При наличии кеша оставляем уже показанные новости на экране.
+            if not has_cache:
                 self.failed.emit(str(error))
