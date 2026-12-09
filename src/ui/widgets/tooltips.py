@@ -97,6 +97,7 @@ class CustomToolTipFilter(QObject):
     """Intercept native Qt tooltip events and display TooltipBubble instead."""
 
     def __init__(self, application):
+        super().__init__(application)
         self.application = application
         self.tooltip = TooltipBubble()
         self.fade = QPropertyAnimation(self.tooltip, b"windowOpacity", self.tooltip)
