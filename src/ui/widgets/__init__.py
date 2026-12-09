@@ -236,8 +236,11 @@ class GameSwitchButton(QPushButton):
         self.HOVER_SCALE = max(1.0, float(hover_scale))
         self.EXPAND_LAYOUT = bool(expand_layout)
         self._base_padding = self.CANVAS_PADDING
+        # Запас рассчитывается по внешней границе рамки с учётом
+        # её толщины и hover-масштаба, иначе край рамки обрезается.
+        outline_half_extent = self.BUTTON_SIZE / 2 + 3 + 0.75
         self._max_padding = math.ceil(
-            self.BUTTON_SIZE * (self.HOVER_SCALE - 1.0) / 2 + 3
+            outline_half_extent * self.HOVER_SCALE - self.BUTTON_SIZE / 2
         )
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
