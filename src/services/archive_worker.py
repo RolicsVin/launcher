@@ -86,6 +86,29 @@ class ArchiveInstallWorker(QThread):
         if os.path.exists(backup):
             shutil.rmtree(backup)
 
+    def _install_silent(self, installer_path):
+        """Install into the final path so Inno Setup records the correct install location."""
+        backup = self.install_dir + ".old"
+        if os.path.exists(backup):
+            shutil.rmtree(backup)
+        if os.path.exists(self.install_dir):
+            os.replace(self.install_dir, backup)
+        try:
+            self._run_process([
+                installer_path, "/VERYSILENT", "/SUPPRESSMSGBOXES",
+                "/NORESTART", "/SP-", f"/DIR={self.install_dir}"
+            ])
+            if not os.path.isdir(self.install_dir) or not os.listdir(self.install_dir):
+                raise RuntimeError("Установщик не создал файлы игры")
+        except Exception:
+            if os.path.isdir(self.install_dir):
+                shutil.rmtree(self.install_dir, ignore_errors=True)
+            if os.path.exists(backup):
+                os.replace(backup, self.install_dir)
+            raise
+        if os.path.exists(backup):
+            shutil.rmtree(backup)
+
     def _install_zip(self, archive_path, extract_dir):
         with zipfile.ZipFile(archive_path) as archive:
             members = archive.infolist()
@@ -101,6 +124,7 @@ class ArchiveInstallWorker(QThread):
 
     def run(self):
         staging = None
+        installed_directly = False
         try:
             parent = os.path.dirname(self.install_dir)
             os.makedirs(parent, exist_ok=True)
@@ -122,10 +146,8 @@ class ArchiveInstallWorker(QThread):
                         extractor, "--quiet", "--output-dir", extract_dir, installer_path
                     ])
                 elif self.installation_mode == "silent":
-                    self._run_process([
-                        installer_path, "/VERYSILENT", "/SUPPRESSMSGBOXES",
-                        "/NORESTART", "/SP-", f"/DIR={extract_dir}"
-                    ])
+                    self._install_silent(installer_path)
+                    installed_directly = True
                 else:
                     raise RuntimeError(
                         f"Неподдерживаемый режим установки: {self.installation_mode}"
@@ -146,13 +168,14 @@ class ArchiveInstallWorker(QThread):
                 )
             if self.isInterruptionRequested():
                 return
-            children = os.listdir(extract_dir)
-            if not children:
-                raise RuntimeError("Установщик не создал файлы игры")
-            payload = extract_dir
-            if len(children) == 1 and os.path.isdir(os.path.join(extract_dir, children[0])):
-                payload = os.path.join(extract_dir, children[0])
-            self._commit_payload(payload, self.install_dir)
+            if not installed_directly:
+                children = os.listdir(extract_dir)
+                if not children:
+                    raise RuntimeError("Установщик не создал файлы игры")
+                payload = extract_dir
+                if len(children) == 1 and os.path.isdir(os.path.join(extract_dir, children[0])):
+                    payload = os.path.join(extract_dir, children[0])
+                self._commit_payload(payload, self.install_dir)
             self.progress.emit(100)
             self.done.emit()
         except InterruptedError:
