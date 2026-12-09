@@ -227,6 +227,7 @@ class Launcher(DragMixin, QMainWindow):
             button = QPushButton(self.social_panel)
             button.setObjectName(f"social_{name.lower()}")
             button.setToolTip(name)
+            button.tooltip_position = "left"
             button.setFixedSize(36, 36)
             button.setIcon(QIcon(resource("assets", "icons", icon)))
             button.setIconSize(QSize(24, 24))
@@ -439,7 +440,7 @@ class Launcher(DragMixin, QMainWindow):
             # во всплывающей подсказке, чтобы текст не перекрывал изображение.
             button = GameSwitchButton(self.game_switcher)
             button.setToolTip(entry.name)
-            button.tooltip_position = "left"
+            button.tooltip_position = "right"
             button.setAccessibleName(entry.name)
             button.setIconSize(QSize(76, 76))
             button.setStyleSheet("""
@@ -512,7 +513,7 @@ class Launcher(DragMixin, QMainWindow):
             button = GameSwitchButton(self.overview_content, button_size=120, canvas_padding=3, hover_scale=1.5, expand_layout=True)
             button.setCheckable(False)
             button.setToolTip(entry.name)
-            button.tooltip_position = "left"
+            button.tooltip_position = "right"
             button.setAccessibleName(entry.name)
             button.setIconSize(QSize(120, 120))
             button.setStyleSheet("""
