@@ -10,7 +10,6 @@ class GameManifest:
     version: str | None
     archive_url: str | None
     executable: str
-    engine: str = "forward"
     installer_url: str | None = None
     installation_mode: str = "silent"
     icon_url: str | None = None
@@ -39,18 +38,6 @@ class GameManifest:
             raise ValueError(f"Неизвестный режим установки: {mode}. Допустимы extract и silent")
         mode = mode_aliases[mode]
         executable = data.get("executable") or data.get("executable_name") or ""
-        engine_value = str(data.get("engine") or "forward").strip().lower()
-        engine_aliases = {
-            "forward": "forward", "forward_plus": "forward", "forward+": "forward",
-            "mobile": "mobile",
-            "compatibility": "compatibility", "combality": "compatibility",
-            "gl_compatibility": "compatibility", "gl-compatibility": "compatibility",
-        }
-        if engine_value not in engine_aliases:
-            raise ValueError(
-                f"Неизвестный движок: {engine_value}. Допустимы forward, mobile и compatibility"
-            )
-        engine = engine_aliases[engine_value]
         if not game_id or not name or not (archive or installer):
             raise ValueError("В манифесте игры обязательны поля id, name и хотя бы одна ссылка: archive_url или installer_url")
         background = data.get("background")
@@ -111,7 +98,6 @@ class GameManifest:
             version=str(data.get("version") or "1.0.0"),
             archive_url=str(archive) if archive else None,
             executable=str(executable),
-            engine=engine,
             installer_url=str(installer) if installer else None,
             installation_mode=mode,
             icon_url=icon,
