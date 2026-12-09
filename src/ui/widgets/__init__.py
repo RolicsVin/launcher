@@ -226,14 +226,26 @@ class GameSwitchButton(QPushButton):
     """
 
     BUTTON_SIZE = 76
-    CANVAS_PADDING = 6
+    # Дополнительный запас нужен для обводки с учётом hover-масштабирования.
+    CANVAS_PADDING = 8
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, button_size=None, canvas_padding=None, hover_scale=1.075, expand_layout=False):
         super().__init__(parent)
+        self.BUTTON_SIZE = int(button_size or type(self).BUTTON_SIZE)
+        self.CANVAS_PADDING = int(type(self).CANVAS_PADDING if canvas_padding is None else canvas_padding)
+        self.HOVER_SCALE = max(1.0, float(hover_scale))
+        self.EXPAND_LAYOUT = bool(expand_layout)
+        self._base_padding = self.CANVAS_PADDING
+        # Запас рассчитывается по внешней границе рамки с учётом
+        # её толщины и hover-масштаба, иначе край рамки обрезается.
+        outline_half_extent = self.BUTTON_SIZE / 2 + 3 + 0.75
+        self._max_padding = math.ceil(
+            outline_half_extent * self.HOVER_SCALE - self.BUTTON_SIZE / 2
+        )
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedSize(self.BUTTON_SIZE + self.CANVAS_PADDING * 2,
-                          self.BUTTON_SIZE + self.CANVAS_PADDING * 2)
+        self.setFixedSize(self.BUTTON_SIZE + self._base_padding * 2,
+                          self.BUTTON_SIZE + self._base_padding * 2)
         self._visual_progress = 0.0
         self._animation = QVariantAnimation(self)
         self._animation.setDuration(180)
@@ -242,11 +254,26 @@ class GameSwitchButton(QPushButton):
         self.toggled.connect(self._update_visual_state)
 
     def _button_rect(self):
-        pad = self.CANVAS_PADDING
-        return QRect(pad, pad, self.BUTTON_SIZE, self.BUTTON_SIZE)
+        return QRect(
+            (self.width() - self.BUTTON_SIZE) // 2,
+            (self.height() - self.BUTTON_SIZE) // 2,
+            self.BUTTON_SIZE,
+            self.BUTTON_SIZE,
+        )
 
     def _set_visual_progress(self, value):
         self._visual_progress = float(value)
+        # Для обычной панели размер виджета остаётся постоянным:
+        # визуальное увеличение не сдвигает соседние кнопки.
+        # Карточки обзора могут расширять занимаемое место в layout.
+        if self.EXPAND_LAYOUT:
+            padding = round(
+                self._base_padding
+                + (self._max_padding - self._base_padding) * self._visual_progress
+            )
+            target_size = self.BUTTON_SIZE + padding * 2
+            if self.width() != target_size or self.height() != target_size:
+                self.setFixedSize(target_size, target_size)
         self.update()
 
     def _update_visual_state(self, *_):
@@ -272,29 +299,32 @@ class GameSwitchButton(QPushButton):
         painter = QStylePainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(center)
-        scale = 1.0 + 0.075 * progress
+        scale = 1.0 + (self.HOVER_SCALE - 1.0) * progress
         painter.scale(scale, scale)
         painter.translate(-center)
 
+        # Содержимое обрезается по скруглённому контуру самой кнопки.
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(QRectF(button_rect), 15, 15)
+        painter.save()
+        painter.setClipPath(clip_path)
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.rect = button_rect
         painter.drawControl(QStyle.ControlElement.CE_PushButton, option)
-        painter.end()
+        painter.restore()
 
         if progress > 0.001:
-            p = QPainter(self)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
             color = (QColor(255, 255, 255) if self.isChecked()
                      else QColor(185, 190, 198))
             color.setAlphaF(progress)
-            p.setPen(QPen(color, 1.5))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            # Контур вынесен за кнопку на 3 px, но остаётся в пределах
-            # увеличенного холста виджета.
+            painter.setPen(QPen(color, 1.5))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            # Рамка рисуется в том же преобразованном пространстве,
+            # поэтому увеличивается синхронно с изображением кнопки.
             outline = QRectF(button_rect).adjusted(-3, -3, 3, 3)
-            p.drawRoundedRect(outline, 15, 15)
-            p.end()
+            painter.drawRoundedRect(outline, 15, 15)
+        painter.end()
 
 
 class Spark:

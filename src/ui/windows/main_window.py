@@ -2,7 +2,7 @@
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QParallelAnimationGroup, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
-from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
+from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
     from PyQt6.QtMultimediaWidgets import QVideoWidget
@@ -60,6 +60,8 @@ class Launcher(DragMixin, QMainWindow):
         self.integrity_progress = None
         self.catalog_games = []
         self.game_buttons = {}
+        self.overview_buttons = {}
+        self._overview_mode = False
         self.current_manifest = None
         self.media_cache = MediaCache(MEDIA_CACHE_DIR)
 
@@ -269,13 +271,70 @@ class Launcher(DragMixin, QMainWindow):
 
         # Игры из общего манифеста отображаются в чёрной левой панели.
         self.game_switcher = QWidget(self)
-        self.game_switcher.setGeometry(34, 25, 86, 750)
+        self.game_switcher.setGeometry(27, 25, 100, 750)
         self.game_switcher.setStyleSheet("background: transparent;")
         self.game_switcher_layout = QVBoxLayout(self.game_switcher)
         self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
         self.game_switcher_layout.setSpacing(10)
         self.game_switcher_layout.addStretch(1)
         self.game_switcher.show()
+
+        # Кнопка режима обзора: четыре белых квадрата со смещением по диагонали.
+        overview_icon = QPixmap(36, 36)
+        overview_icon.fill(Qt.GlobalColor.transparent)
+        icon_painter = QPainter(overview_icon)
+        icon_painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        icon_painter.setPen(Qt.PenStyle.NoPen)
+        # От заднего прямоугольника к переднему: от серого к белому.
+        for offset, shade in zip((18, 12, 6, 0), (125, 165, 210, 255)):
+            icon_painter.setBrush(QColor(shade, shade, shade))
+            icon_painter.drawRoundedRect(QRectF(3 + offset, 3 + offset, 15, 15), 2, 2)
+        icon_painter.end()
+        self.overview_toggle_button = GameSwitchButton(self)
+        self.overview_toggle_button.setIcon(QIcon(overview_icon))
+        self.overview_toggle_button.setIconSize(QSize(48, 48))
+        self.overview_toggle_button.setToolTip("Обзор игр")
+        self.overview_toggle_button.setStyleSheet("""
+            QPushButton { background: rgba(255,255,255,18);
+                border: 1px solid rgba(255,255,255,45); border-radius: 10px;
+                padding: 0px; }
+            QPushButton:hover { background: rgba(255,255,255,55); }
+            QPushButton:checked { background: rgba(255,255,255,75);
+                border: 1px solid rgba(255,255,255,150); }
+        """)
+        # Центрируем кнопку внутри чёрной панели с небольшим нижним отступом.
+        sidebar_rect = QRectF(25, 25, 104, 750)
+        toggle_size = self.overview_toggle_button.size()
+        self.overview_toggle_button.move(
+            round(sidebar_rect.center().x() - toggle_size.width() / 2),
+            round(sidebar_rect.bottom() - toggle_size.height() - 12),
+        )
+        self.overview_toggle_button.clicked.connect(self._toggle_overview_mode)
+
+        # Прокручиваемая колонка превью 120x120 располагается на игровом фоне.
+        self.overview_scroll = QScrollArea(self)
+        self.overview_scroll.setGeometry(CONTENT_X + 15, 40, 324, 720)
+        self.overview_scroll.setWidgetResizable(True)
+        self.overview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.overview_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.overview_scroll.setStyleSheet("""
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:vertical { width: 6px; background: transparent; }
+            QScrollBar::handle:vertical { background: rgba(255,255,255,100); border-radius: 3px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+        """)
+        self.overview_content = QWidget()
+        self.overview_content.setStyleSheet("background: transparent;")
+        self.overview_layout = QVBoxLayout(self.overview_content)
+        self.overview_layout.setContentsMargins(6, 6, 6, 6)
+        self.overview_layout.setSpacing(14)
+        self.overview_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        # Верхний и нижний растягиваемые элементы центрируют короткий список
+        # по вертикали; при переполнении они схлопываются, сохраняя прокрутку.
+        self.overview_layout.addStretch(1)
+        self.overview_scroll.setWidget(self.overview_content)
+        self.overview_scroll.hide()
 
         # Панель новостей расположена на фоне игры, за пределами чёрной панели.
         self.news_panel = NewsPanel(self._bg_pixmap, self.main_icon.pos(), parent=self)
@@ -360,6 +419,7 @@ class Launcher(DragMixin, QMainWindow):
                     self._select_catalog_game(item, target))
             self.game_switcher_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.game_switcher_layout.addStretch(1)
+        self._rebuild_overview_buttons()
 
         for _entry, manifest in self.catalog_games:
             cached = self.preloaded_media.get(manifest.id, {})
@@ -398,6 +458,111 @@ class Launcher(DragMixin, QMainWindow):
         self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type,
                                   cached.get("background_image") or "",
                                   cached.get("background_video") or "")
+
+    def _rebuild_overview_buttons(self):
+        """Создаёт крупные кнопки с центральными фрагментами фонов игр."""
+        while self.overview_layout.count():
+            item = self.overview_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.removeEventFilter(self)
+                widget.deleteLater()
+        self.overview_buttons.clear()
+        self.overview_layout.addStretch(1)
+
+        for entry, manifest in self.catalog_games:
+            button = GameSwitchButton(self.overview_content, button_size=120, canvas_padding=3, hover_scale=1.5, expand_layout=True)
+            button.setCheckable(False)
+            button.setToolTip(entry.name)
+            button.setAccessibleName(entry.name)
+            button.setIconSize(QSize(120, 120))
+            button.setStyleSheet("""
+                QPushButton { background: rgba(255,255,255,18);
+                    border: 1px solid rgba(255,255,255,55); border-radius: 15px;
+                    padding: 0px; }
+                QPushButton:hover { background: rgba(255,255,255,55); }
+                QPushButton:checked { background: rgba(255,255,255,75);
+                    border: 1px solid rgba(255,255,255,170); }
+            """)
+            cached = self.preloaded_media.get(manifest.id, {})
+            thumbnail_path = (
+                cached.get("background_image")
+                or (cached.get("background") if manifest.background_type == "image" else None)
+                or cached.get("icon")
+            )
+            if thumbnail_path and os.path.isfile(thumbnail_path):
+                source = QPixmap(thumbnail_path)
+                if not source.isNull():
+                    scaled = source.scaled(
+                        120, 120, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                    x = max(0, (scaled.width() - 120) // 2)
+                    y = max(0, (scaled.height() - 120) // 2)
+                    button.setIcon(QIcon(scaled.copy(x, y, 120, 120)))
+            button.installEventFilter(self)
+            button.clicked.connect(
+                lambda checked=False, item=(entry, manifest), target=button:
+                    self._choose_overview_game(item, target)
+            )
+            self.overview_buttons[button] = (entry, manifest)
+            self.overview_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.overview_layout.addStretch(1)
+
+    def _toggle_overview_mode(self, *_):
+        self._set_overview_mode(not self._overview_mode)
+
+    def _set_overview_mode(self, enabled):
+        self._overview_mode = bool(enabled)
+        self.overview_toggle_button.setChecked(self._overview_mode)
+        if self._overview_mode:
+            self.game_switcher.hide()
+            for button in self._state_buttons:
+                button.hide()
+            self._animate_news_panel(False)
+            self.overview_scroll.show()
+            self.overview_scroll.raise_()
+            self.overview_toggle_button.raise_()
+        else:
+            self.overview_scroll.hide()
+            self.game_switcher.show()
+            self.update_button()
+            if self.current_manifest is not None:
+                self._preview_overview_background(self.current_manifest)
+
+    def _preview_overview_background(self, manifest):
+        """Показывает фон игры без изменения выбранной игры и её настроек."""
+        cached = self.preloaded_media.get(manifest.id, {})
+        previous_manifest = self.current_manifest
+        self.current_manifest = manifest
+        self._apply_game_media(
+            manifest.id, "", cached.get("background") or "",
+            manifest.background_type,
+            cached.get("background_image") or "",
+            cached.get("background_video") or "",
+        )
+        self.current_manifest = previous_manifest
+
+    def _restore_overview_background_if_needed(self):
+        if not self._overview_mode:
+            return
+        if any(button.underMouse() for button in self.overview_buttons):
+            return
+        if self.current_manifest is not None:
+            self._preview_overview_background(self.current_manifest)
+
+    def _choose_overview_game(self, item, button):
+        self._set_overview_mode(False)
+        self._select_catalog_game(item, self.game_buttons.get(item[1].id))
+
+    def eventFilter(self, watched, event):
+        if watched in self.overview_buttons:
+            if event.type() == QEvent.Type.Enter:
+                if self._overview_mode:
+                    self._preview_overview_background(self.overview_buttons[watched][1])
+            elif event.type() == QEvent.Type.Leave:
+                QTimer.singleShot(90, self._restore_overview_background_if_needed)
+        return super().eventFilter(watched, event)
 
     def _animate_news_panel(self, visible):
         """Плавно показывает или скрывает панель новостей."""
