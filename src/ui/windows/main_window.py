@@ -235,6 +235,8 @@ class Launcher(DragMixin, QMainWindow):
             )
             social_layout.addWidget(button)
 
+        # Тень всей панели социальных сетей (не только её кнопок).
+        self._apply_button_shadow(self.social_panel)
         self.social_panel.adjustSize()
         self.social_panel.move(
             WINDOW_W - self.social_panel.width() - 35,
@@ -340,6 +342,19 @@ class Launcher(DragMixin, QMainWindow):
         self.news_panel = NewsPanel(self._bg_pixmap, self.main_icon.pos(), parent=self)
         # Панель компактнее, но сохраняет исходные пропорции и нижний отступ.
         self._news_panel_geometry = QRectF(270 - 110, WINDOW_H - 245 - 15, 560, 220).toRect()
+        # Отдельная подложка нужна, поскольку сама панель использует
+        # QGraphicsOpacityEffect для плавного появления и скрытия.
+        self.news_panel_shadow = QWidget(self)
+        self.news_panel_shadow.setGeometry(self._news_panel_geometry)
+        self.news_panel_shadow.setStyleSheet(
+            'background: rgba(18, 20, 26, 178); border-radius: 15px;'
+        )
+        shadow = QGraphicsDropShadowEffect(self.news_panel_shadow)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 7)
+        shadow.setColor(QColor(0, 0, 0, 190))
+        self.news_panel_shadow.setGraphicsEffect(shadow)
+        self.news_panel_shadow.hide()
         self.news_panel.setGeometry(self._news_panel_geometry)
         self._news_panel_opacity = QGraphicsOpacityEffect(self.news_panel)
         self._news_panel_opacity.setOpacity(1.0)
@@ -584,7 +599,10 @@ class Launcher(DragMixin, QMainWindow):
         if visible:
             if not panel.isVisible():
                 panel.move(hidden_pos)
+                self.news_panel_shadow.move(hidden_pos)
                 effect.setOpacity(0.0)
+                self.news_panel_shadow.show()
+                self.news_panel_shadow.lower()
                 panel.show()
                 panel.raise_()
             start_pos = panel.pos()
@@ -600,6 +618,14 @@ class Launcher(DragMixin, QMainWindow):
             end_opacity = 0.0
 
         group = QParallelAnimationGroup(self)
+        shadow_position = QPropertyAnimation(self.news_panel_shadow, b"pos", group)
+        shadow_position.setDuration(280)
+        shadow_position.setStartValue(self.news_panel_shadow.pos())
+        shadow_position.setEndValue(end_pos)
+        shadow_position.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible else QEasingCurve.Type.InCubic
+        )
+        group.addAnimation(shadow_position)
         position = QPropertyAnimation(panel, b"pos", group)
         position.setDuration(280)
         position.setStartValue(start_pos)
@@ -623,7 +649,9 @@ class Launcher(DragMixin, QMainWindow):
             self._news_panel_animation = None
             if not visible:
                 panel.hide()
+                self.news_panel_shadow.hide()
                 panel.move(base_pos)
+                self.news_panel_shadow.move(base_pos)
                 effect.setOpacity(1.0)
             group.deleteLater()
 
