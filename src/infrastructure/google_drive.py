@@ -7,11 +7,6 @@ import requests
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 
-_LFS_POINTER_RE = re.compile(
-    rb"\\Aversion https://git-lfs\\.github\\.com/spec/v1\\n"
-    rb"oid sha256:([0-9a-f]{64})\\n"
-    rb"size ([0-9]+)\\n?\\Z"
-)
 
 
 def drive_direct_url(share_url: str) -> str:
@@ -66,10 +61,21 @@ def _github_lfs_batch_url(raw_url: str) -> str:
 
 
 def _parse_lfs_pointer(data: bytes):
-    match = _LFS_POINTER_RE.fullmatch(data.strip())
-    if not match:
+    try:
+        lines = data.decode("ascii").strip().splitlines()
+    except UnicodeDecodeError:
         return None
-    return match.group(1).decode("ascii"), int(match.group(2))
+    if len(lines) != 3 or lines[0] != "version https://git-lfs.github.com/spec/v1":
+        return None
+    if not lines[1].startswith("oid sha256:") or not lines[2].startswith("size "):
+        return None
+    oid = lines[1][len("oid sha256:"):]
+    size_text = lines[2][len("size "):]
+    if len(oid) != 64 or any(char not in "0123456789abcdef" for char in oid):
+        return None
+    if not size_text.isdigit():
+        return None
+    return oid, int(size_text)
 
 
 def _stream_response(response, output, total, on_progress=None,
