@@ -197,8 +197,7 @@ class Launcher(DragMixin, QMainWindow):
         )
 
         self.social_panel = QWidget(self)
-        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""
-            QWidget#socialPanel {
+        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""            QWidget#socialPanel {
                 background-color: rgba(18, 20, 26, 145);
                 border: 1px solid rgba(220, 225, 235, 75);
                 border-radius: 14px;
@@ -397,8 +396,7 @@ class Launcher(DragMixin, QMainWindow):
                 "pck_url": SINGLE_GAME_PCK_URL or None,
                 "news_url": SINGLE_GAME_NEWS_URL or None,
             })
-            entry = GameEntry(
-                id=manifest.id, name=manifest.name,
+            entry = GameEntry(                id=manifest.id, name=manifest.name,
                 manifest_url="single-game-mode",
             )
             game_dir = os.path.join(GAMES_DIR, manifest.id)
@@ -597,8 +595,7 @@ class Launcher(DragMixin, QMainWindow):
     def _set_overview_mode(self, enabled):
         self._overview_mode = bool(enabled)
         self.overview_toggle_button.setChecked(self._overview_mode)
-        if self._overview_mode:
-            self._animate_game_switcher(False)
+        if self._overview_mode:            self._animate_game_switcher(False)
             for button in self._state_buttons:
                 button.hide()
             self._animate_news_panel(False)
@@ -797,8 +794,7 @@ class Launcher(DragMixin, QMainWindow):
             return
 
         worker = NewsWorker(manifest.news_url, self.media_cache, self)
-        self.news_workers.append(worker)
-        worker.loaded.connect(
+        self.news_workers.append(worker)        worker.loaded.connect(
             lambda items, game_id=manifest.id: self._on_news_loaded(game_id, items)
         )
         worker.failed.connect(
@@ -997,10 +993,14 @@ class Launcher(DragMixin, QMainWindow):
     def _update_catalog_buttons(self):
         manifest = self.current_manifest
         if not manifest:
-            return
-        for button in self._state_buttons:
+            return        for button in self._state_buttons:
             button.hide()
         executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
+        pck_path = os.path.join(self.state.game_path, SINGLE_GAME_PCK_NAME) if SINGLE_GAME_MODE and SINGLE_GAME_PCK_NAME else ""
+        installation_incomplete = (
+            not executable or not os.path.isfile(executable)
+            or bool(pck_path and not os.path.isfile(pck_path))
+        )
         version_file = os.path.join(self.state.game_path, ".launcher-version")
         installed_version = ""
         try:
@@ -1008,7 +1008,7 @@ class Launcher(DragMixin, QMainWindow):
                 installed_version = stream.read().strip()
         except OSError:
             pass
-        if not executable or not os.path.isfile(executable):
+        if installation_incomplete:
             self.update_game_action.setVisible(False)
             self.load_game.setText("Установить")
             self.load_game.setEnabled(True)
@@ -1198,7 +1198,6 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
         self.archive_worker.finished.connect(self.archive_worker.deleteLater)
         self.archive_worker.start()
-
     def _on_catalog_install_done(self):
         try:
             os.makedirs(self.archive_install_path, exist_ok=True)
@@ -1397,8 +1396,7 @@ class Launcher(DragMixin, QMainWindow):
         self._animate_window_opacity(0.0, minimize)
 
     def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange:
+        super().changeEvent(event)        if event.type() == QEvent.Type.WindowStateChange:
             # При восстановлении окно уже имеет нулевую прозрачность,
             # оставленную анимацией сворачивания.
             if not self.isMinimized() and self.isVisible():
