@@ -29,6 +29,19 @@ class SlidingImageViewer(QWidget):
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._placeholder.setStyleSheet("color: rgba(255,255,255,150); background: transparent; border: none;")
 
+    def clear(self, message="Изображений пока нет"):
+        if self._animation_group is not None:
+            self._animation_group.stop()
+            self._animation_group = None
+        self._has_image = False
+        for label in self._labels:
+            label.clear()
+            label.hide()
+            label.setGeometry(self.rect())
+        self._placeholder.setText(message)
+        self._placeholder.setGeometry(self.rect())
+        self._placeholder.show()
+
     def set_image(self, pixmap, direction=1):
         if pixmap.isNull():
             return
