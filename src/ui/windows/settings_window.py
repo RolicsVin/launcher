@@ -4,7 +4,7 @@ import os
 from PyQt6.QtCore import QSize, Qt, QUrl
 from PyQt6.QtGui import QColor, QDesktopServices, QIcon, QPainter
 from PyQt6.QtWidgets import (
-    QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+    QCheckBox, QFileDialog, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -180,6 +180,14 @@ class SettingsWindow(DragMixin, QWidget):
         save_btn.setFont(font)
         save_btn.clicked.connect(self.save)
         layout.addWidget(save_btn)
+
+        # Тень применяется ко всем кнопкам диалога, включая выбор папки.
+        for button in self.findChildren(QPushButton):
+            shadow = QGraphicsDropShadowEffect(button)
+            shadow.setBlurRadius(16)
+            shadow.setOffset(0, 4)
+            shadow.setColor(QColor(0, 0, 0, 170))
+            button.setGraphicsEffect(shadow)
 
     def paintEvent(self, event):
         p = QPainter(self)
