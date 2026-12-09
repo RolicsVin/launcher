@@ -63,9 +63,9 @@ class CatalogWorker(QThread):
         if cached_games:
             self.cached_loaded.emit(cached_games)
 
-        if not self.master_url:
+        if not self.master_url or (isinstance(self.master_url, dict) and not any(self.master_url.values())):
             if not cached_games:
-                self.failed.emit("Не задан URL общего манифеста и локальный кеш пуст")
+                self.failed.emit("Не заданы URL общего манифеста и локальный кеш пуст")
             return
 
         try:
