@@ -197,7 +197,10 @@ class Launcher(DragMixin, QMainWindow):
         )
 
         self.social_panel = QWidget(self)
-        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""            QWidget#socialPanel {                background-color: rgba(18, 20, 26, 145);
+        self.social_panel.setObjectName("socialPanel")
+        self.social_panel.setStyleSheet("""
+            QWidget#socialPanel {
+                background-color: rgba(18, 20, 26, 145);
                 border: 1px solid rgba(220, 225, 235, 75);
                 border-radius: 14px;
             }
@@ -391,12 +394,12 @@ class Launcher(DragMixin, QMainWindow):
                 "installer_url": SINGLE_GAME_INSTALLER_URL or None,
                 "installation_mode": SINGLE_GAME_INSTALLATION_MODE,
                 "executable": SINGLE_GAME_EXECUTABLE,
-                "executable_url": SINGLE_GAME_EXECUTABLE_URL or None,
-                "pck_url": SINGLE_GAME_PCK_URL or None,
                 "news_url": SINGLE_GAME_NEWS_URL or None,
             })
-            entry = GameEntry(                id=manifest.id, name=manifest.name,
-                manifest_url="single-game-mode",            )
+            entry = GameEntry(
+                id=manifest.id, name=manifest.name,
+                manifest_url="single-game-mode",
+            )
             game_dir = os.path.join(GAMES_DIR, manifest.id)
             image_path = (
                 os.path.join(game_dir, SINGLE_GAME_BACKGROUND_IMAGE)
@@ -429,6 +432,7 @@ class Launcher(DragMixin, QMainWindow):
         else:
             log.error("Каталог игр: %s", error)
         self.show()
+
     def _on_catalog_loaded(self, games, local_media=None):
         self.catalog_games = games
         # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
@@ -593,9 +597,11 @@ class Launcher(DragMixin, QMainWindow):
     def _set_overview_mode(self, enabled):
         self._overview_mode = bool(enabled)
         self.overview_toggle_button.setChecked(self._overview_mode)
-        if self._overview_mode:            self._animate_game_switcher(False)
+        if self._overview_mode:
+            self._animate_game_switcher(False)
             for button in self._state_buttons:
-                button.hide()            self._animate_news_panel(False)
+                button.hide()
+            self._animate_news_panel(False)
             self.overview_scroll.show()
             self.overview_scroll.raise_()
             self.overview_toggle_button.raise_()
@@ -633,7 +639,8 @@ class Launcher(DragMixin, QMainWindow):
         for button in buttons:
             animation = QPropertyAnimation(button, b"visualOpacity", group)
             animation.setDuration(260)
-            animation.setStartValue(button.visualOpacity)            animation.setEndValue(target_opacity)
+            animation.setStartValue(button.visualOpacity)
+            animation.setEndValue(target_opacity)
             animation.setEasingCurve(
                 QEasingCurve.Type.OutCubic if visible
                 else QEasingCurve.Type.InCubic
@@ -791,10 +798,12 @@ class Launcher(DragMixin, QMainWindow):
             return
 
         worker = NewsWorker(manifest.news_url, self.media_cache, self)
-        self.news_workers.append(worker)        worker.loaded.connect(
+        self.news_workers.append(worker)
+        worker.loaded.connect(
             lambda items, game_id=manifest.id: self._on_news_loaded(game_id, items)
         )
-        worker.failed.connect(            lambda error, game_id=manifest.id: self._on_news_failed(game_id, error)
+        worker.failed.connect(
+            lambda error, game_id=manifest.id: self._on_news_failed(game_id, error)
         )
         worker.finished.connect(
             lambda current=worker: self._on_news_worker_finished(current)
@@ -830,7 +839,8 @@ class Launcher(DragMixin, QMainWindow):
         previous = getattr(self, "_background_transition", None)
         if previous is not None:
             previous.stop()
-            previous.deleteLater()        previous_label = getattr(self, "_background_transition_label", None)
+            previous.deleteLater()
+        previous_label = getattr(self, "_background_transition_label", None)
         if previous_label is not None:
             previous_label.hide()
             previous_label.deleteLater()
@@ -994,7 +1004,8 @@ class Launcher(DragMixin, QMainWindow):
             button.hide()
         executable = os.path.join(self.state.game_path, manifest.executable) if manifest.executable else ""
         pck_path = os.path.join(self.state.game_path, SINGLE_GAME_PCK_NAME) if SINGLE_GAME_MODE and SINGLE_GAME_PCK_NAME else ""
-        installation_incomplete = (            not executable or not os.path.isfile(executable)
+        installation_incomplete = (
+            not executable or not os.path.isfile(executable)
             or bool(pck_path and not os.path.isfile(pck_path))
         )
         version_file = os.path.join(self.state.game_path, ".launcher-version")
@@ -1033,7 +1044,8 @@ class Launcher(DragMixin, QMainWindow):
                 padding: 6px;
             }
             QMenu::item {
-                padding: 9px 18px;                border-radius: 5px;
+                padding: 9px 18px;
+                border-radius: 5px;
             }
             QMenu::item:selected {
                 background-color: rgba(255, 255, 255, 35);
@@ -1193,7 +1205,9 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker.done.connect(self._on_catalog_install_done)
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
         self.archive_worker.finished.connect(self.archive_worker.deleteLater)
-        self.archive_worker.start()    def _on_catalog_install_done(self):
+        self.archive_worker.start()
+
+    def _on_catalog_install_done(self):
         try:
             os.makedirs(self.archive_install_path, exist_ok=True)
             with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
@@ -1237,7 +1251,8 @@ class Launcher(DragMixin, QMainWindow):
 
         center = self.geometry().center()
         cursor = QCursor.pos()
-        # положение курсора относительно центра окна, в диапазоне -1..1        nx = max(-1.0, min(1.0, (cursor.x() - center.x()) / (self.width() / 2)))
+        # положение курсора относительно центра окна, в диапазоне -1..1
+        nx = max(-1.0, min(1.0, (cursor.x() - center.x()) / (self.width() / 2)))
         ny = max(-1.0, min(1.0, (cursor.y() - center.y()) / (self.height() / 2)))
 
         target = QPointF(nx * LOGO_PARALLAX, ny * LOGO_PARALLAX)
@@ -1391,8 +1406,10 @@ class Launcher(DragMixin, QMainWindow):
         self._animate_window_opacity(0.0, minimize)
 
     def changeEvent(self, event):
-        super().changeEvent(event)        if event.type() == QEvent.Type.WindowStateChange:
-            # При восстановлении окно уже имеет нулевую прозрачность,            # оставленную анимацией сворачивания.
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            # При восстановлении окно уже имеет нулевую прозрачность,
+            # оставленную анимацией сворачивания.
             if not self.isMinimized() and self.isVisible():
                 self._animate_window_opacity(1.0)
 
@@ -1434,7 +1451,8 @@ class Launcher(DragMixin, QMainWindow):
             self.catalog_worker.requestInterruption()
             self.catalog_worker.wait(3000)
         for worker in self.media_preload_workers:
-            worker.requestInterruption()        for worker in list(self.media_preload_workers):
+            worker.requestInterruption()
+        for worker in list(self.media_preload_workers):
             worker.wait(3000)
         for worker in self.news_workers:
             worker.requestInterruption()
