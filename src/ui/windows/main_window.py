@@ -539,7 +539,8 @@ class Launcher(DragMixin, QMainWindow):
             if widget:
                 widget.setChecked(widget is button)
         self.state.game_path = os.path.join(GAMES_DIR, manifest.id)
-        self.state.remote_version = manifest.version
+        if not SINGLE_GAME_MODE:
+            self.state.remote_version = manifest.version
         self.save_settings()
         self.update_button()
 
@@ -1170,6 +1171,7 @@ class Launcher(DragMixin, QMainWindow):
             supplemental_files=supplemental_files, parent=self)
         self.integrity_worker.progress.connect(self.integrity_progress.setValue)
         self.integrity_worker.completed.connect(self._on_integrity_check_done)
+        self.integrity_worker.failed.connect(self._on_integrity_check_failed)
         self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
         self.integrity_worker.start()
 
@@ -1229,6 +1231,14 @@ class Launcher(DragMixin, QMainWindow):
             QMessageBox.information(self, "Проверка завершена", message)
         else:
             QMessageBox.warning(self, "Проблемы с файлами игры", message)
+
+    def _on_integrity_check_failed(self, error):
+        self.integrity_worker = None
+        if self.integrity_progress is not None:
+            self.integrity_progress.close()
+            self.integrity_progress.deleteLater()
+            self.integrity_progress = None
+        QMessageBox.warning(self, "Проверка не выполнена", error)
 
     def confirm_delete_game(self):
         if self.current_manifest is None:
