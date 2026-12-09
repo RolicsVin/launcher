@@ -175,6 +175,14 @@ class CustomToolTipFilter(QObject):
             if x < available.left() + 4:
                 x = top_left.x() + target_rect.width() + 8
                 self.tooltip.set_arrow_side("left")
+        elif position == "right":
+            self.tooltip.set_arrow_side("left")
+            size = self.tooltip.sizeHint()
+            x = bottom_right.x() + 8
+            y = center_y - size.height() // 2
+            if x + size.width() > available.right() - 4:
+                x = top_left.x() - size.width() - 8
+                self.tooltip.set_arrow_side("right")
         elif position == "bottom":
             self.tooltip.set_arrow_side("top")
             size = self.tooltip.sizeHint()
