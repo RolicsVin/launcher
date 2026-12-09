@@ -285,13 +285,14 @@ class Launcher(DragMixin, QMainWindow):
         icon_painter = QPainter(overview_icon)
         icon_painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         icon_painter.setPen(Qt.PenStyle.NoPen)
-        icon_painter.setBrush(QColor(255, 255, 255))
-        for offset in (18, 12, 6, 0):
+        # От заднего прямоугольника к переднему: от серого к белому.
+        for offset, shade in zip((18, 12, 6, 0), (125, 165, 210, 255)):
+            icon_painter.setBrush(QColor(shade, shade, shade))
             icon_painter.drawRoundedRect(QRectF(3 + offset, 3 + offset, 15, 15), 2, 2)
         icon_painter.end()
-        self.overview_toggle_button = GameSwitchButton(self, button_size=44)
+        self.overview_toggle_button = GameSwitchButton(self)
         self.overview_toggle_button.setIcon(QIcon(overview_icon))
-        self.overview_toggle_button.setIconSize(QSize(34, 34))
+        self.overview_toggle_button.setIconSize(QSize(48, 48))
         self.overview_toggle_button.setToolTip("Обзор игр")
         self.overview_toggle_button.setStyleSheet("""
             QPushButton { background: rgba(255,255,255,18);
@@ -304,7 +305,7 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_toggle_button.move(49, 704)
         self.overview_toggle_button.clicked.connect(self._toggle_overview_mode)
 
-        # Прокручиваемая колонка крупных превью располагается уже на игровом фоне.
+        # Прокручиваемая колонка превью 120x120 располагается на игровом фоне.
         self.overview_scroll = QScrollArea(self)
         self.overview_scroll.setGeometry(CONTENT_X + 15, 40, 324, 720)
         self.overview_scroll.setWidgetResizable(True)
@@ -460,11 +461,11 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_buttons.clear()
 
         for entry, manifest in self.catalog_games:
-            button = GameSwitchButton(self.overview_content, button_size=300)
+            button = GameSwitchButton(self.overview_content, button_size=120)
             button.setCheckable(False)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
-            button.setIconSize(QSize(300, 300))
+            button.setIconSize(QSize(120, 120))
             button.setStyleSheet("""
                 QPushButton { background: rgba(255,255,255,18);
                     border: 1px solid rgba(255,255,255,55); border-radius: 15px;
@@ -483,12 +484,12 @@ class Launcher(DragMixin, QMainWindow):
                 source = QPixmap(thumbnail_path)
                 if not source.isNull():
                     scaled = source.scaled(
-                        300, 300, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                        120, 120, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                         Qt.TransformationMode.SmoothTransformation,
                     )
-                    x = max(0, (scaled.width() - 300) // 2)
-                    y = max(0, (scaled.height() - 300) // 2)
-                    button.setIcon(QIcon(scaled.copy(x, y, 300, 300)))
+                    x = max(0, (scaled.width() - 120) // 2)
+                    y = max(0, (scaled.height() - 120) // 2)
+                    button.setIcon(QIcon(scaled.copy(x, y, 120, 120)))
             button.installEventFilter(self)
             button.clicked.connect(
                 lambda checked=False, item=(entry, manifest), target=button:
