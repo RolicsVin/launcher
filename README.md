@@ -94,6 +94,34 @@ The ZIP archive is downloaded to a temporary directory, checked against path tra
 and then swapped into place. A failed installation preserves the previous installation when possible.
 A version marker (`.launcher-version`) is maintained per game.
 
+### Inno Setup and ZIP installation
+
+If a per-game manifest provides `installer_url`, the launcher downloads that installer first. The `archive_url` ZIP is retained as a fallback source and is used when no installer URL is configured.
+
+`installation_mode` controls the Inno Setup path:
+- `silent` — run Inno Setup unattended with `/VERYSILENT`, `/SUPPRESSMSGBOXES`, `/NORESTART`, `/SP-`, and the launcher's staging directory passed as `/DIR`.
+- `extract` — unpack the Inno Setup payload without running setup scripts. This mode requires `innoextract.exe` beside the launcher or available in `PATH`.
+
+Example:
+
+```json
+{
+  "game": {
+    "id": "lake-of-souls",
+    "name": "Lake of Souls",
+    "version": "1.2.0",
+    "installer_url": "https://example.com/game-setup.exe",
+    "archive_url": "https://example.com/game.zip",
+    "installation_mode": "silent",
+    "executable": "LakeOfSouls.exe"
+  }
+}
+```
+
+Use `installation_mode: "extract"` to unpack instead of running setup. If `installer_url` is absent, the ZIP archive is used. Extraction mode does not execute Inno Setup scripts, registry changes, or prerequisite installers; use `silent` when those actions are required.
+
+Both package types are downloaded into a temporary staging directory before the installed game directory is replaced. A failed operation leaves the previous game directory intact when possible.
+
 ### Game news
 
 A game manifest may optionally define `news_url` with a URL to a JSON news feed.
