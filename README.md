@@ -6,7 +6,7 @@ Python 3.10+ and Windows 10/11 are required.
 
 ```powershell
 py -m venv .venv
-.venv\Scripts\activate
+.venv\\Scripts\\activate
 py -m pip install -e .
 py main.py
 ```
@@ -15,7 +15,7 @@ py main.py
 
 - `src/config.py` — constants and resource paths.
 - `core/` — framework-independent domain models, enums and application state. This layer does not depend on PyQt or infrastructure.
-- `infrastructure/` — Windows integration and Google Drive transport.
+- `infrastructure/` — Windows integration and file transport.
 - `services/` — game actions and settings persistence. Services use Core types.
 - `ui/widgets/` — reusable PyQt widgets.
 - `ui/windows/` — main and settings windows. UI reads and updates `LauncherState` from Core.
@@ -41,7 +41,7 @@ For a per-game manifest, `manifest_url` may be a single URL (backward compatible
 }
 ```
 
-GitHub `blob` links are converted to raw file links automatically. Google Drive files must be readable by anyone with the link.
+GitHub `blob` links are converted to raw file links automatically. Git LFS-managed files (including ZIP archives) are downloaded as their actual binary contents through the Git LFS protocol; the small LFS pointer text is never treated as the archive itself. Google Drive files must be readable by anyone with the link.
 
 Example master manifest:
 
@@ -78,8 +78,8 @@ Example game manifest with both background variants:
 ```
 
 The `background.image` and `background.video` fields can also be objects
-with a `url` field. Alternatively, use top-level `background_image_url`
-and `background_video_url`. The optional `background.type` field selects
+with a `url` field. Alternatively, use top-level `background_image_url` and
+`background_video_url`. The optional `background.type` field selects
 which variant is shown initially (`image` or `video`). When both variants
 are provided, move the cursor to the top of the launcher to reveal the
 background selector. Existing manifests using `background.type` and
