@@ -52,6 +52,12 @@ Dropbox download transport as the multi-game installer. Leave optional URLs or b
 paths empty to disable those resources. The game still uses the normal install directory,
 settings, news panel, update action and launch flow.
 
+On startup, the launcher compares local SHA-256 hashes with remote files. For ZIP installations,
+it checks every file inside the configured archive. For Inno Setup installations, configure
+direct EXE/PCK URLs because the installer package itself cannot be compared with installed
+files. Any missing or changed checked file exposes the update action. Single-game mode does
+not store a version string or use a `.launcher-version` marker.
+
 ## Multi-game catalog
 
 The launcher supports GitHub and Google Drive for the master catalog and per-game manifests. Configure `MASTER_MANIFEST_GITHUB_URL` and `MASTER_MANIFEST_GOOGLE_URL` in `src/config.py`. GitHub is always tried first; Google Drive is used automatically if the GitHub URL is empty or its file cannot be downloaded or parsed. Either source can be used independently. No Windows environment variable is required.
