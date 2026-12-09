@@ -17,7 +17,7 @@ class CatalogWorker(QThread):
     loaded = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, master_url: str, cache_path: str, parent=None):
+    def __init__(self, master_url: str | dict[str, str], cache_path: str, parent=None):
         super().__init__(parent)
         self.master_url = master_url
         self.cache_path = cache_path
