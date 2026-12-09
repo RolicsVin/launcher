@@ -302,7 +302,13 @@ class Launcher(DragMixin, QMainWindow):
             QPushButton:checked { background: rgba(255,255,255,75);
                 border: 1px solid rgba(255,255,255,150); }
         """)
-        self.overview_toggle_button.move(49, 704)
+        # Центрируем кнопку внутри чёрной панели с небольшим нижним отступом.
+        sidebar_rect = QRectF(25, 25, 104, 750)
+        toggle_size = self.overview_toggle_button.size()
+        self.overview_toggle_button.move(
+            round(sidebar_rect.center().x() - toggle_size.width() / 2),
+            round(sidebar_rect.bottom() - toggle_size.height() - 12),
+        )
         self.overview_toggle_button.clicked.connect(self._toggle_overview_mode)
 
         # Прокручиваемая колонка превью 120x120 располагается на игровом фоне.
@@ -323,7 +329,10 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_layout = QVBoxLayout(self.overview_content)
         self.overview_layout.setContentsMargins(6, 6, 6, 6)
         self.overview_layout.setSpacing(14)
-        self.overview_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.overview_layout.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        # Верхний и нижний растягиваемые элементы центрируют короткий список
+        # по вертикали; при переполнении они схлопываются, сохраняя прокрутку.
+        self.overview_layout.addStretch(1)
         self.overview_scroll.setWidget(self.overview_content)
         self.overview_scroll.hide()
 
@@ -497,6 +506,7 @@ class Launcher(DragMixin, QMainWindow):
             )
             self.overview_buttons[button] = (entry, manifest)
             self.overview_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.overview_layout.addStretch(1)
 
     def _toggle_overview_mode(self, *_):
         self._set_overview_mode(not self._overview_mode)
