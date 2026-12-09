@@ -27,7 +27,7 @@ MEDIA_CACHE_DIR = str(USER_DATA_DIR / "media")
 CATALOG_CACHE_PATH = str(USER_DATA_DIR / "catalog.json")
 
 # Источники общего каталога. GitHub имеет приоритет; Google Drive — резервный источник.
-MASTER_MANIFEST_GITHUB_URL = ""
+MASTER_MANIFEST_GITHUB_URL = "https://github.com/The-Iris-Studio/products/blob/main/manifest.json"
 MASTER_MANIFEST_GOOGLE_URL = "https://drive.google.com/file/d/19GdjIRYv0pmPzWMF26nqgsgplxF79k3T/view?usp=drive_link"
 # Совместимость со старым именем константы.
 MASTER_MANIFEST_URL = {
