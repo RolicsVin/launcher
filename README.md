@@ -42,8 +42,9 @@ Configure the game directly in `src/config.py`:
   that are placed into the game directory after package installation.
 - `SINGLE_GAME_PCK_NAME` — destination filename for the PCK.
 - `SINGLE_GAME_BACKGROUND_IMAGE` and `SINGLE_GAME_BACKGROUND_VIDEO` — optional paths
-  relative to the installed game directory. Background files are read locally from the game;
-  they are not downloaded from a manifest or launcher media cache.
+  relative to the launcher's bundled resource directory (normally the project root in
+  development and PyInstaller's bundled assets directory in a packaged build). Backgrounds
+  ship with the launcher and are never downloaded with the game.
 - `SINGLE_GAME_NEWS_URL` — optional URL of the same JSON news format described below.
 
 Package, EXE and PCK URLs use the same supported HTTP(S), GitHub/LFS, Google Drive and
