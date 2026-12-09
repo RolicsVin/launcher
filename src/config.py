@@ -13,7 +13,6 @@ APP_ID = "lake_of_souls.launcher"
 SINGLE_GAME_MODE = True
 SINGLE_GAME_ID = "obrazec9"
 SINGLE_GAME_NAME = "Образец №9"
-SINGLE_GAME_VERSION = "1.0.0"
 SINGLE_GAME_ARCHIVE_URL = "https://drive.google.com/file/d/1-pVD2uMTrvbMkEGTw8y250Z4QdWva8QH/view?usp=drive_link"       # ZIP-архив игры (при отсутствии Inno Setup).
 SINGLE_GAME_INSTALLER_URL = ""      # Inno Setup; имеет приоритет над ZIP.
 SINGLE_GAME_INSTALLATION_MODE = "silent"  # silent или extract.
