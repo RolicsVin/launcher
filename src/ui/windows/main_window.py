@@ -468,6 +468,7 @@ class Launcher(DragMixin, QMainWindow):
                 widget.removeEventFilter(self)
                 widget.deleteLater()
         self.overview_buttons.clear()
+        self.overview_layout.addStretch(1)
 
         for entry, manifest in self.catalog_games:
             button = GameSwitchButton(self.overview_content, button_size=120)
