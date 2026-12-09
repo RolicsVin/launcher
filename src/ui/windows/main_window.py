@@ -310,7 +310,6 @@ class Launcher(DragMixin, QMainWindow):
         self.overview_scroll.setWidgetResizable(True)
         self.overview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.overview_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.overview_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.overview_scroll.setStyleSheet("""
             QScrollArea { background: transparent; border: none; }
             QScrollBar:vertical { width: 6px; background: transparent; }
@@ -462,6 +461,7 @@ class Launcher(DragMixin, QMainWindow):
 
         for entry, manifest in self.catalog_games:
             button = GameSwitchButton(self.overview_content, button_size=300)
+            button.setCheckable(False)
             button.setToolTip(entry.name)
             button.setAccessibleName(entry.name)
             button.setIconSize(QSize(300, 300))
