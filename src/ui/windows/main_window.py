@@ -1143,7 +1143,7 @@ class Launcher(DragMixin, QMainWindow):
                                 "Ярлык игры добавлен на рабочий стол.")
 
     def check_game_integrity(self):
-        """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
+        """Сверяет SHA-256 локальных файлов с удалёнными файлами релиза."""
         if self.current_manifest is None or self.integrity_worker is not None:
             return
         supplemental_files = {}
