@@ -1146,7 +1146,7 @@ class Launcher(DragMixin, QMainWindow):
             installation_mode=manifest.installation_mode,
             parent=self)
         self.archive_worker.progress.connect(
-            lambda value: self.load_game.setText(f"Скачиваем {value}%")
+            lambda value: self.load_game.setText(f"Загрузка и установка {value}%")
         )
         self.archive_worker.done.connect(self._on_catalog_install_done)
         self.archive_worker.failed.connect(self._on_catalog_install_failed)
