@@ -177,6 +177,46 @@ class GlassButton(QPushButton):
         p.end()
 
 
+class MattePanel(QWidget):
+    """Полупрозрачная матовая панель с размытием текущего фона."""
+
+    def __init__(self, background: QPixmap, background_origin: QPoint, parent=None):
+        super().__init__(parent)
+        self._bg = QPixmap()
+        self._bg_origin = QPoint(background_origin)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.set_background(background, background_origin)
+
+    def set_background(self, background: QPixmap, background_origin: QPoint):
+        self._bg = (
+            GlassButton._get_blurred(background, 25)
+            if background is not None and not background.isNull()
+            else QPixmap()
+        )
+        self._bg_origin = QPoint(background_origin)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path.addRoundedRect(rect, 15, 15)
+        painter.save()
+        painter.setClipPath(path)
+        if not self._bg.isNull():
+            source = self.geometry().translated(-self._bg_origin)
+            painter.drawPixmap(
+                self.rect(), self._bg,
+                QRect(source.x(), source.y(), self.width(), self.height())
+            )
+        painter.fillPath(path, QColor(18, 20, 26, 178))
+        painter.restore()
+        painter.setPen(QPen(QColor(220, 225, 235, 85), 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.end()
+
 
 class GameSwitchButton(QPushButton):
     """Кнопка выбора игры с плавным hover/selected-состоянием.

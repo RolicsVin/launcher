@@ -1,6 +1,6 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
-from PyQt6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QEasingCurve, QEvent, QParallelAnimationGroup, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QVBoxLayout, QWidget, QWidgetAction
 try:
@@ -14,12 +14,14 @@ from infrastructure.windows import round_window_corners, rounded_pixmap, open_li
 from services.launcher_services import GameService, SettingsRepository
 from core import LauncherState
 from ui.widgets import DragMixin, GlassButton, GameSwitchButton, SparksOverlay
+from ui.widgets.news_panel import NewsPanel
 from ui.windows.settings_window import SettingsWindow
 from services.catalog_worker import CatalogWorker
 from services.media_preload_worker import MediaPreloadWorker
 from services.archive_worker import ArchiveInstallWorker
 from services.integrity_worker import IntegrityCheckWorker
 from services.media_cache import MediaCache
+from services.news_worker import NewsWorker
 from config import MASTER_MANIFEST_URL, GAMES_DIR, MEDIA_CACHE_DIR, CATALOG_CACHE_PATH
 log = logging.getLogger("launcher")
 
@@ -49,6 +51,7 @@ class Launcher(DragMixin, QMainWindow):
         self.catalog_worker = None
         self.media_preload_worker = None
         self.media_preload_workers = []
+        self.news_workers = []
         self.preloaded_media = {}
         self.archive_worker = None
         self.archive_install_game = None
@@ -274,6 +277,20 @@ class Launcher(DragMixin, QMainWindow):
         self.game_switcher_layout.addStretch(1)
         self.game_switcher.show()
 
+        # Панель новостей расположена на фоне игры, за пределами чёрной панели.
+        self.news_panel = NewsPanel(self._bg_pixmap, self.main_icon.pos(), parent=self)
+        # Панель компактнее, но сохраняет исходные пропорции и нижний отступ.
+        self._news_panel_geometry = QRectF(270, WINDOW_H - 245, 560, 220).toRect()
+        self.news_panel.setGeometry(self._news_panel_geometry)
+        self._news_panel_opacity = QGraphicsOpacityEffect(self.news_panel)
+        self._news_panel_opacity.setOpacity(1.0)
+        self.news_panel.setGraphicsEffect(self._news_panel_opacity)
+        self._news_panel_animation = None
+        self.news_panel.news_activated.connect(
+            lambda url: QDesktopServices.openUrl(QUrl(url))
+        )
+        self.news_panel.hide()
+
     def _init_game_catalog(self):
         """Загружает общий каталог и манифесты игр в фоновом потоке."""
         self.catalog_worker = CatalogWorker(
@@ -366,6 +383,7 @@ class Launcher(DragMixin, QMainWindow):
     def _select_catalog_game(self, item, button=None):
         entry, manifest = item
         self.current_manifest = manifest
+        self._load_news_for_manifest(manifest)
         self.last_game_id = manifest.id
         for index in range(self.game_switcher_layout.count()):
             widget = self.game_switcher_layout.itemAt(index).widget()
@@ -380,6 +398,111 @@ class Launcher(DragMixin, QMainWindow):
         self._apply_game_media(manifest.id, "", cached.get("background") or "", manifest.background_type,
                                   cached.get("background_image") or "",
                                   cached.get("background_video") or "")
+
+    def _animate_news_panel(self, visible):
+        """Плавно показывает или скрывает панель новостей."""
+        previous = self._news_panel_animation
+        if previous is not None:
+            previous.stop()
+            previous.deleteLater()
+            self._news_panel_animation = None
+
+        panel = self.news_panel
+        effect = self._news_panel_opacity
+        base_pos = self._news_panel_geometry.topLeft()
+        hidden_pos = base_pos + QPoint(0, 14)
+
+        if visible:
+            if not panel.isVisible():
+                panel.move(hidden_pos)
+                effect.setOpacity(0.0)
+                panel.show()
+                panel.raise_()
+            start_pos = panel.pos()
+            start_opacity = effect.opacity()
+            end_pos = base_pos
+            end_opacity = 1.0
+        else:
+            if not panel.isVisible():
+                return
+            start_pos = panel.pos()
+            start_opacity = effect.opacity()
+            end_pos = hidden_pos
+            end_opacity = 0.0
+
+        group = QParallelAnimationGroup(self)
+        position = QPropertyAnimation(panel, b"pos", group)
+        position.setDuration(280)
+        position.setStartValue(start_pos)
+        position.setEndValue(end_pos)
+        position.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible else QEasingCurve.Type.InCubic
+        )
+        opacity = QPropertyAnimation(effect, b"opacity", group)
+        opacity.setDuration(280)
+        opacity.setStartValue(start_opacity)
+        opacity.setEndValue(end_opacity)
+        opacity.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible else QEasingCurve.Type.InCubic
+        )
+        group.addAnimation(position)
+        group.addAnimation(opacity)
+
+        def finish():
+            if self._news_panel_animation is not group:
+                return
+            self._news_panel_animation = None
+            if not visible:
+                panel.hide()
+                panel.move(base_pos)
+                effect.setOpacity(1.0)
+            group.deleteLater()
+
+        group.finished.connect(finish)
+        self._news_panel_animation = group
+        group.start()
+
+    def _load_news_for_manifest(self, manifest):
+        """Загружает новостную ленту выбранной игры в отдельном потоке."""
+        for worker in self.news_workers:
+            if worker.isRunning():
+                worker.requestInterruption()
+        self.news_panel.set_news([])
+        self._animate_news_panel(False)
+        if not manifest.news_url:
+            log.info("Для игры %s не задана ссылка на новости", manifest.name)
+            return
+
+        worker = NewsWorker(manifest.news_url, self.media_cache, self)
+        self.news_workers.append(worker)
+        worker.loaded.connect(
+            lambda items, game_id=manifest.id: self._on_news_loaded(game_id, items)
+        )
+        worker.failed.connect(
+            lambda error, game_id=manifest.id: self._on_news_failed(game_id, error)
+        )
+        worker.finished.connect(
+            lambda current=worker: self._on_news_worker_finished(current)
+        )
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _on_news_loaded(self, game_id, news):
+        if not self.current_manifest or self.current_manifest.id != game_id:
+            return
+        self.news_panel.set_news(news)
+        if news:
+            self.news_panel.set_background(self._bg_pixmap, self.main_icon.pos())
+            self._animate_news_panel(True)
+
+    def _on_news_failed(self, game_id, error):
+        if self.current_manifest and self.current_manifest.id == game_id:
+            log.warning("Новости игры %s недоступны: %s", game_id, error)
+            self._animate_news_panel(False)
+
+    def _on_news_worker_finished(self, worker):
+        if worker in self.news_workers:
+            self.news_workers.remove(worker)
 
     def _begin_background_transition(self):
         """Плавно убирает предыдущий фон, открывая уже загруженный новый."""
@@ -801,6 +924,8 @@ class Launcher(DragMixin, QMainWindow):
         """Обновляет размытие стеклянных кнопок после смены фона игры."""
         for button in self.findChildren(GlassButton):
             button.set_background(self._bg_pixmap, self.main_icon.pos())
+        if hasattr(self, "news_panel"):
+            self.news_panel.set_background(self._bg_pixmap, self.main_icon.pos())
 
     def _glass_button(self, text, size, pos, icon=None, icon_size=35,
                       font=None, handler=None, radius=30) -> GlassButton:
@@ -974,5 +1099,9 @@ class Launcher(DragMixin, QMainWindow):
         for worker in self.media_preload_workers:
             worker.requestInterruption()
         for worker in list(self.media_preload_workers):
+            worker.wait(3000)
+        for worker in self.news_workers:
+            worker.requestInterruption()
+        for worker in list(self.news_workers):
             worker.wait(3000)
         super().closeEvent(event)
