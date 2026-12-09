@@ -21,8 +21,8 @@ SINGLE_GAME_EXECUTABLE = "Obrazec_9_beta4.exe"
 SINGLE_GAME_EXECUTABLE_URL = ""    # Необязательная отдельная ссылка на EXE.
 SINGLE_GAME_PCK_NAME = "Obrazec_9_beta4.pck"
 SINGLE_GAME_PCK_URL = ""           # Необязательная отдельная ссылка на PCK.
-SINGLE_GAME_BACKGROUND_IMAGE = "assets/images/background.png"  # Относительно папки игры; пусто — отключить.
-SINGLE_GAME_BACKGROUND_VIDEO = ""   # Относительно папки игры; пусто — отключить.
+SINGLE_GAME_BACKGROUND_IMAGE = "assets/images/background.png"  # Относительно ресурсов лаунчера; пусто — отключить.
+SINGLE_GAME_BACKGROUND_VIDEO = ""   # Относительно ресурсов лаунчера; пусто — отключить.
 SINGLE_GAME_NEWS_URL = "https://drive.google.com/file/d/1LslMRO4HsN3cPQYvMVRRqt9UzgJj-Cq6/view?usp=drive_link"           # JSON-лента новостей.
 
 # Ресурсы входят в сборку PyInstaller или лежат в корне репозитория.
