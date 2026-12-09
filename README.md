@@ -33,7 +33,7 @@ the existing multi-game mode remains the default and is selected with
 
 Configure the game directly in `src/config.py`:
 
-- `SINGLE_GAME_ID`, `SINGLE_GAME_NAME`, `SINGLE_GAME_VERSION` — game identity and version.
+- `SINGLE_GAME_ID`, `SINGLE_GAME_NAME` — game identity. Single-game mode does not store or compare a version.
 - `SINGLE_GAME_ARCHIVE_URL` — ZIP package URL (optional when an installer is configured).
 - `SINGLE_GAME_INSTALLER_URL` — Inno Setup URL; takes priority over ZIP when both are set.
 - `SINGLE_GAME_INSTALLATION_MODE` — `silent` or `extract`.
