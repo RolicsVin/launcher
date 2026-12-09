@@ -205,7 +205,6 @@ class NewsPanel(MattePanel):
         for item in self._news:
             button = QPushButton(item["title"], self.news_list)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setToolTip(item["title"])
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
             button.setMinimumHeight(34)
             button.setStyleSheet("""
