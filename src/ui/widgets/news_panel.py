@@ -1,9 +1,9 @@
 """Matte news panel displayed over the selected game's background."""
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QVariantAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QSizePolicy, QVBoxLayout, QWidget, QGraphicsOpacityEffect,
 )
 
 from ui.widgets import MattePanel
@@ -70,6 +70,20 @@ class NewsPanel(MattePanel):
             QLabel { color: rgba(255,255,255,150); background: rgba(0,0,0,35);
                      border: 1px solid rgba(255,255,255,25); border-radius: 9px; }
         """)
+        self._image_opacity = QGraphicsOpacityEffect(self.image_label)
+        self._image_opacity.setOpacity(1.0)
+        self.image_label.setGraphicsEffect(self._image_opacity)
+        self._image_transition = QVariantAnimation(self)
+        self._image_transition.setDuration(320)
+        self._image_transition.setStartValue(0.0)
+        self._image_transition.setEndValue(1.0)
+        self._image_transition.setEasingCurve(QEasingCurve.Type.Linear)
+        self._transition_pixmap = QPixmap()
+        self._transition_swapped = False
+        self._image_transition.valueChanged.connect(self._animate_image_transition)
+        self._image_transition.finished.connect(
+            lambda: self._image_opacity.setOpacity(1.0)
+        )
         right_layout.addWidget(self.image_label, 1)
 
         navigation = QHBoxLayout()
@@ -156,9 +170,32 @@ class NewsPanel(MattePanel):
         if not self._image_entries:
             return
         self._image_index = index % len(self._image_entries)
-        self._current_pixmap = QPixmap(self._image_entries[self._image_index]["image_path"])
-        self._render_image()
+        next_pixmap = QPixmap(self._image_entries[self._image_index]["image_path"])
         self._update_navigation()
+
+        # Первое изображение показываем сразу. Последующие перелистывания
+        # выполняем через fade-out / замену / fade-in.
+        if self._current_pixmap.isNull() or next_pixmap.cacheKey() == self._current_pixmap.cacheKey():
+            self._image_transition.stop()
+            self._image_opacity.setOpacity(1.0)
+            self._current_pixmap = next_pixmap
+            self._render_image()
+            return
+
+        self._image_transition.stop()
+        self._image_opacity.setOpacity(1.0)
+        self._transition_pixmap = next_pixmap
+        self._transition_swapped = False
+        self._image_transition.start()
+
+    def _animate_image_transition(self, value):
+        progress = float(value)
+        if progress >= 0.5 and not self._transition_swapped:
+            self._current_pixmap = self._transition_pixmap
+            self._render_image()
+            self._transition_swapped = True
+        opacity = (1.0 - progress * 2.0) if progress < 0.5 else ((progress - 0.5) * 2.0)
+        self._image_opacity.setOpacity(max(0.0, min(1.0, opacity)))
 
     def _render_image(self):
         if self._current_pixmap.isNull():
