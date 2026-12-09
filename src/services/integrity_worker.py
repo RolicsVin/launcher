@@ -61,7 +61,7 @@ class IntegrityCheckWorker(QThread):
                         if not files:
                             raise RuntimeError("В архиве игры не найдено файлов")
                         first_parts = [
-                            PurePosixPath(item.filename.replace("\\\\", "/")).parts
+                            PurePosixPath(item.filename.replace("\\", "/")).parts
                             for item in files
                         ]
                         strip_root = (
@@ -114,13 +114,13 @@ class IntegrityCheckWorker(QThread):
                     self.progress.emit(90 + int((index + 1) / total * 10))
 
                 if mismatches:
-                    preview = "\\n".join(mismatches[:10])
+                    preview = "\n".join(mismatches[:10])
                     remaining = len(mismatches) - 10
                     if remaining > 0:
-                        preview += f"\\n…и ещё {remaining}"
+                        preview += f"\n…и ещё {remaining}"
                     self.completed.emit(
                         False,
-                        f"Обнаружены изменённые или отсутствующие файлы: {len(mismatches)}\\n\\n{preview}"
+                        f"Обнаружены изменённые или отсутствующие файлы: {len(mismatches)}\n\n{preview}"
                     )
                 else:
                     self.completed.emit(True, "SHA-256 всех проверенных файлов совпадает.")
