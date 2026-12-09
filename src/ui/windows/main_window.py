@@ -197,8 +197,7 @@ class Launcher(DragMixin, QMainWindow):
         )
 
         self.social_panel = QWidget(self)
-        self.social_panel.setObjectName("socialPanel")
-        self.social_panel.setStyleSheet("""
+        self.social_panel.setObjectName("socialPanel")        self.social_panel.setStyleSheet("""
             QWidget#socialPanel {
                 background-color: rgba(18, 20, 26, 145);
                 border: 1px solid rgba(220, 225, 235, 75);
@@ -382,7 +381,44 @@ class Launcher(DragMixin, QMainWindow):
             self._apply_button_shadow(button)
 
     def _init_game_catalog(self):
-        """Загружает общий каталог и манифесты игр в фоновом потоке."""
+        """Инициализирует выбранный режим: каталог или одну игру из config.py."""
+        if SINGLE_GAME_MODE:
+            from core.catalog import GameEntry, GameManifest
+
+            manifest = GameManifest.from_dict({
+                "id": SINGLE_GAME_ID,
+                "name": SINGLE_GAME_NAME,
+                "version": SINGLE_GAME_VERSION,
+                "archive_url": SINGLE_GAME_ARCHIVE_URL or None,
+                "installer_url": SINGLE_GAME_INSTALLER_URL or None,
+                "installation_mode": SINGLE_GAME_INSTALLATION_MODE,
+                "executable": SINGLE_GAME_EXECUTABLE,
+                "executable_url": SINGLE_GAME_EXECUTABLE_URL or None,
+                "pck_url": SINGLE_GAME_PCK_URL or None,
+                "news_url": SINGLE_GAME_NEWS_URL or None,
+            })
+            entry = GameEntry(
+                id=manifest.id, name=manifest.name,
+                manifest_url="single-game-mode",
+            )
+            game_dir = os.path.join(GAMES_DIR, manifest.id)
+            image_path = (
+                os.path.join(game_dir, SINGLE_GAME_BACKGROUND_IMAGE)
+                if SINGLE_GAME_BACKGROUND_IMAGE else ""
+            )
+            video_path = (
+                os.path.join(game_dir, SINGLE_GAME_BACKGROUND_VIDEO)
+                if SINGLE_GAME_BACKGROUND_VIDEO else ""
+            )
+            self._on_catalog_loaded([(entry, manifest)], local_media={
+                manifest.id: {
+                    "icon": None, "background": None,
+                    "background_image": image_path if os.path.isfile(image_path) else "",
+                    "background_video": video_path if os.path.isfile(video_path) else "",
+                }
+            })
+            return
+
         self.catalog_worker = CatalogWorker(
             MASTER_MANIFEST_URL, CATALOG_CACHE_PATH, self
         )
@@ -397,11 +433,13 @@ class Launcher(DragMixin, QMainWindow):
         else:
             log.error("Каталог игр: %s", error)
         self.show()
-
-    def _on_catalog_loaded(self, games):
+    def _on_catalog_loaded(self, games, local_media=None):
         self.catalog_games = games
         # Сразу показываем каталог и кнопку запуска. Загрузка недостающих
         # картинок и фонов не должна блокировать отображение окна.
+        if local_media is not None:
+            self._on_media_preload_loaded(local_media)
+            return
         self._on_media_preload_loaded(self.preloaded_media)
         worker = MediaPreloadWorker(games, self.media_cache, self)
         self.media_preload_worker = worker
@@ -459,6 +497,10 @@ class Launcher(DragMixin, QMainWindow):
             self.game_switcher_layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
         self.game_switcher_layout.addStretch(1)
         self._rebuild_overview_buttons()
+        if SINGLE_GAME_MODE:
+            self.game_switcher.hide()
+            self.overview_scroll.hide()
+            self.overview_toggle_button.hide()
 
         for _entry, manifest in self.catalog_games:
             cached = self.preloaded_media.get(manifest.id, {})
@@ -597,8 +639,7 @@ class Launcher(DragMixin, QMainWindow):
         for button in buttons:
             animation = QPropertyAnimation(button, b"visualOpacity", group)
             animation.setDuration(260)
-            animation.setStartValue(button.visualOpacity)
-            animation.setEndValue(target_opacity)
+            animation.setStartValue(button.visualOpacity)            animation.setEndValue(target_opacity)
             animation.setEasingCurve(
                 QEasingCurve.Type.OutCubic if visible
                 else QEasingCurve.Type.InCubic
@@ -797,8 +838,7 @@ class Launcher(DragMixin, QMainWindow):
         previous = getattr(self, "_background_transition", None)
         if previous is not None:
             previous.stop()
-            previous.deleteLater()
-        previous_label = getattr(self, "_background_transition_label", None)
+            previous.deleteLater()        previous_label = getattr(self, "_background_transition_label", None)
         if previous_label is not None:
             previous_label.hide()
             previous_label.deleteLater()
@@ -997,8 +1037,7 @@ class Launcher(DragMixin, QMainWindow):
                 padding: 6px;
             }
             QMenu::item {
-                padding: 9px 18px;
-                border-radius: 5px;
+                padding: 9px 18px;                border-radius: 5px;
             }
             QMenu::item:selected {
                 background-color: rgba(255, 255, 255, 35);
@@ -1140,10 +1179,17 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_path = self.state.game_path
         self.load_game.setEnabled(False)
         self.load_game.setText("Скачивание 0%")
+        supplemental_files = {}
+        if SINGLE_GAME_MODE:
+            if SINGLE_GAME_PCK_URL:
+                supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+            if SINGLE_GAME_EXECUTABLE_URL:
+                supplemental_files[manifest.executable] = SINGLE_GAME_EXECUTABLE_URL
         self.archive_worker = ArchiveInstallWorker(
             manifest.archive_url, self.archive_install_path,
             installer_url=manifest.installer_url,
             installation_mode=manifest.installation_mode,
+            supplemental_files=supplemental_files,
             parent=self)
         self.archive_worker.progress.connect(
             lambda value: self.load_game.setText(f"Скачивание {value}%")
@@ -1197,8 +1243,7 @@ class Launcher(DragMixin, QMainWindow):
 
         center = self.geometry().center()
         cursor = QCursor.pos()
-        # положение курсора относительно центра окна, в диапазоне -1..1
-        nx = max(-1.0, min(1.0, (cursor.x() - center.x()) / (self.width() / 2)))
+        # положение курсора относительно центра окна, в диапазоне -1..1        nx = max(-1.0, min(1.0, (cursor.x() - center.x()) / (self.width() / 2)))
         ny = max(-1.0, min(1.0, (cursor.y() - center.y()) / (self.height() / 2)))
 
         target = QPointF(nx * LOGO_PARALLAX, ny * LOGO_PARALLAX)
@@ -1397,8 +1442,7 @@ class Launcher(DragMixin, QMainWindow):
             self.catalog_worker.requestInterruption()
             self.catalog_worker.wait(3000)
         for worker in self.media_preload_workers:
-            worker.requestInterruption()
-        for worker in list(self.media_preload_workers):
+            worker.requestInterruption()        for worker in list(self.media_preload_workers):
             worker.wait(3000)
         for worker in self.news_workers:
             worker.requestInterruption()
