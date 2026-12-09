@@ -228,8 +228,9 @@ class GameSwitchButton(QPushButton):
     BUTTON_SIZE = 76
     CANVAS_PADDING = 6
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, button_size=None):
         super().__init__(parent)
+        self.BUTTON_SIZE = int(button_size or type(self).BUTTON_SIZE)
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(self.BUTTON_SIZE + self.CANVAS_PADDING * 2,
