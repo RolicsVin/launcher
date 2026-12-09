@@ -26,7 +26,22 @@ py main.py
 
 ## Multi-game catalog
 
-The launcher can load a catalog and per-game manifests from Google Drive. Paste the sharing URL of the master JSON file into `MASTER_MANIFEST_URL` in `src/config.py`. No Windows environment variable is required. The Drive file must be readable by anyone with the link.
+The launcher supports GitHub and Google Drive for the master catalog and per-game manifests. Configure `MASTER_MANIFEST_GITHUB_URL` and `MASTER_MANIFEST_GOOGLE_URL` in `src/config.py`. GitHub is always tried first; Google Drive is used automatically if the GitHub URL is empty or its file cannot be downloaded or parsed. Either source can be used independently. No Windows environment variable is required.
+
+For a per-game manifest, `manifest_url` may be a single URL (backward compatible) or an object with both providers:
+
+```json
+{
+  "id": "lake-of-souls",
+  "name": "Lake of Souls",
+  "manifest_url": {
+    "github": "https://github.com/owner/repository/blob/main/games/lake-of-souls.json",
+    "google_drive": "https://drive.google.com/file/d/FILE_ID/view"
+  }
+}
+```
+
+GitHub `blob` links are converted to raw file links automatically. Google Drive files must be readable by anyone with the link.
 
 Example master manifest:
 
