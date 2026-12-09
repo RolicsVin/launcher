@@ -228,9 +228,11 @@ class GameSwitchButton(QPushButton):
     BUTTON_SIZE = 76
     CANVAS_PADDING = 6
 
-    def __init__(self, parent=None, button_size=None):
+    def __init__(self, parent=None, button_size=None, canvas_padding=None, hover_scale=1.075):
         super().__init__(parent)
         self.BUTTON_SIZE = int(button_size or type(self).BUTTON_SIZE)
+        self.CANVAS_PADDING = int(type(self).CANVAS_PADDING if canvas_padding is None else canvas_padding)
+        self.HOVER_SCALE = max(1.0, float(hover_scale))
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(self.BUTTON_SIZE + self.CANVAS_PADDING * 2,
@@ -273,7 +275,7 @@ class GameSwitchButton(QPushButton):
         painter = QStylePainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(center)
-        scale = 1.0 + 0.075 * progress
+        scale = 1.0 + (self.HOVER_SCALE - 1.0) * progress
         painter.scale(scale, scale)
         painter.translate(-center)
 
