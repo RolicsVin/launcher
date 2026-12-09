@@ -602,9 +602,13 @@ class Launcher(DragMixin, QMainWindow):
                 self.news_panel_shadow.move(hidden_pos)
                 effect.setOpacity(0.0)
                 self.news_panel_shadow.show()
-                self.news_panel_shadow.lower()
                 panel.show()
+                # Тень всегда остаётся под панелью; сама панель и кнопки
+                # навигации должны быть выше остальных соседних виджетов.
+                self.news_panel_shadow.lower()
                 panel.raise_()
+                self.news_panel.previous_button.raise_()
+                self.news_panel.next_button.raise_()
             start_pos = panel.pos()
             start_opacity = effect.opacity()
             end_pos = base_pos
