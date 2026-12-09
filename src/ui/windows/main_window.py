@@ -1088,6 +1088,12 @@ class Launcher(DragMixin, QMainWindow):
         """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
         if self.current_manifest is None or self.integrity_worker is not None:
             return
+        if not self.current_manifest.archive_url:
+            QMessageBox.information(
+                self, "Проверка целостности",
+                "Для этой игры в манифесте не задан ZIP-архив."
+            )
+            return
         self.integrity_progress = QProgressDialog(
             "Скачивание архива и проверка файлов игры…", None, 0, 100, self)
         self.integrity_progress.setWindowTitle("Проверка целостности")
