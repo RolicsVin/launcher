@@ -279,6 +279,10 @@ class Launcher(DragMixin, QMainWindow):
         self.game_switcher_layout.setContentsMargins(0, 0, 0, 0)
         self.game_switcher_layout.setSpacing(10)
         self.game_switcher_layout.addStretch(1)
+        self._game_switcher_opacity = QGraphicsOpacityEffect(self.game_switcher)
+        self._game_switcher_opacity.setOpacity(1.0)
+        self.game_switcher.setGraphicsEffect(self._game_switcher_opacity)
+        self._game_switcher_animation = None
         self.game_switcher.show()
 
         # Кнопка режима обзора: четыре белых квадрата со смещением по диагонали.
@@ -540,7 +544,7 @@ class Launcher(DragMixin, QMainWindow):
         self._overview_mode = bool(enabled)
         self.overview_toggle_button.setChecked(self._overview_mode)
         if self._overview_mode:
-            self.game_switcher.hide()
+            self._animate_game_switcher(False)
             for button in self._state_buttons:
                 button.hide()
             self._animate_news_panel(False)
@@ -549,10 +553,52 @@ class Launcher(DragMixin, QMainWindow):
             self.overview_toggle_button.raise_()
         else:
             self.overview_scroll.hide()
-            self.game_switcher.show()
+            self._animate_game_switcher(True)
             self.update_button()
             if self.current_manifest is not None:
                 self._preview_overview_background(self.current_manifest)
+
+    def _animate_game_switcher(self, visible):
+        """Плавно показывает или скрывает кнопки выбора игр на боковой панели."""
+        previous = self._game_switcher_animation
+        if previous is not None:
+            previous.stop()
+            previous.deleteLater()
+            self._game_switcher_animation = None
+
+        widget = self.game_switcher
+        effect = self._game_switcher_opacity
+
+        if visible:
+            widget.show()
+            widget.setEnabled(True)
+            start_opacity = effect.opacity()
+            end_opacity = 1.0
+        else:
+            widget.setEnabled(False)
+            start_opacity = effect.opacity()
+            end_opacity = 0.0
+
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(260)
+        animation.setStartValue(start_opacity)
+        animation.setEndValue(end_opacity)
+        animation.setEasingCurve(
+            QEasingCurve.Type.OutCubic if visible
+            else QEasingCurve.Type.InCubic
+        )
+        self._game_switcher_animation = animation
+
+        def finish():
+            if self._game_switcher_animation is not animation:
+                return
+            self._game_switcher_animation = None
+            if not visible:
+                widget.hide()
+            animation.deleteLater()
+
+        animation.finished.connect(finish)
+        animation.start()
 
     def _preview_overview_background(self, manifest):
         """Показывает фон игры без изменения выбранной игры и её настроек."""
