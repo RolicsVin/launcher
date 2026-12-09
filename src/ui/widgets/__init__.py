@@ -277,6 +277,12 @@ class GameSwitchButton(QPushButton):
         painter.scale(scale, scale)
         painter.translate(-center)
 
+        # Обрезаем содержимое кнопки (включая иконку/изображение) по
+        # скруглённому контуру, чтобы углы изображения не выступали наружу.
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(QRectF(button_rect), 15, 15)
+        painter.setClipPath(clip_path)
+
         option = QStyleOptionButton()
         self.initStyleOption(option)
         option.rect = button_rect
