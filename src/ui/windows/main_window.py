@@ -1435,7 +1435,7 @@ class Launcher(DragMixin, QMainWindow):
         # боковое меню
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setBrush(QColor(0, 0, 0))
+        painter.setBrush(QColor(SIDEBAR_COLOR))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawRoundedRect(QRectF(25, 25, 104, 750), 16, 16)
         painter.end()
