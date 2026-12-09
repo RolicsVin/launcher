@@ -58,6 +58,8 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_install_path = None
         self.integrity_worker = None
         self.integrity_progress = None
+        self._single_game_update_available = False
+        self._single_game_check_finished = False
         self.catalog_games = []
         self.game_buttons = {}
         self.overview_buttons = {}
@@ -386,16 +388,16 @@ class Launcher(DragMixin, QMainWindow):
         if SINGLE_GAME_MODE:
             from core.catalog import GameEntry, GameManifest
 
-            manifest = GameManifest.from_dict({
-                "id": SINGLE_GAME_ID,
-                "name": SINGLE_GAME_NAME,
-                "version": SINGLE_GAME_VERSION,
-                "archive_url": SINGLE_GAME_ARCHIVE_URL or None,
-                "installer_url": SINGLE_GAME_INSTALLER_URL or None,
-                "installation_mode": SINGLE_GAME_INSTALLATION_MODE,
-                "executable": SINGLE_GAME_EXECUTABLE,
-                "news_url": SINGLE_GAME_NEWS_URL or None,
-            })
+            manifest = GameManifest(
+                id=SINGLE_GAME_ID,
+                name=SINGLE_GAME_NAME,
+                version="",
+                archive_url=SINGLE_GAME_ARCHIVE_URL or None,
+                installer_url=SINGLE_GAME_INSTALLER_URL or None,
+                installation_mode=SINGLE_GAME_INSTALLATION_MODE,
+                executable=SINGLE_GAME_EXECUTABLE,
+                news_url=SINGLE_GAME_NEWS_URL or None,
+            )
             entry = GameEntry(
                 id=manifest.id, name=manifest.name,
                 manifest_url="single-game-mode",
@@ -523,6 +525,8 @@ class Launcher(DragMixin, QMainWindow):
             self._select_catalog_game(
                 selected_item, self.game_buttons.get(selected_manifest.id)
             )
+        if SINGLE_GAME_MODE:
+            self._start_single_game_update_check()
         self.show()
 
     def _select_catalog_game(self, item, button=None):
@@ -1012,13 +1016,14 @@ class Launcher(DragMixin, QMainWindow):
             not executable or not os.path.isfile(executable)
             or bool(pck_path and not os.path.isfile(pck_path))
         )
-        version_file = os.path.join(self.state.game_path, ".launcher-version")
-        installed_version = ""
-        try:
-            with open(version_file, encoding="utf-8") as stream:
-                installed_version = stream.read().strip()
-        except OSError:
-            pass
+        installed_version = None
+        if not SINGLE_GAME_MODE:
+            version_file = os.path.join(self.state.game_path, ".launcher-version")
+            try:
+                with open(version_file, encoding="utf-8") as stream:
+                    installed_version = stream.read().strip()
+            except OSError:
+                pass
         if installation_incomplete:
             self.update_game_action.setVisible(False)
             self.load_game.setText("Установить")
@@ -1031,7 +1036,8 @@ class Launcher(DragMixin, QMainWindow):
             self.options_button.show()
             self.play_button.show()
             self.update_game_action.setVisible(
-                installed_version != manifest.version
+                self._single_game_update_available if SINGLE_GAME_MODE
+                else installed_version != manifest.version
             )
             self.play_button.raise_()
             self.options_button.raise_()
@@ -1139,10 +1145,16 @@ class Launcher(DragMixin, QMainWindow):
         """Сверяет установленные файлы с содержимым актуального ZIP-архива."""
         if self.current_manifest is None or self.integrity_worker is not None:
             return
-        if not self.current_manifest.archive_url:
+        supplemental_files = {}
+        if SINGLE_GAME_MODE:
+            if SINGLE_GAME_PCK_URL:
+                supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+            if SINGLE_GAME_EXECUTABLE_URL:
+                supplemental_files[self.current_manifest.executable] = SINGLE_GAME_EXECUTABLE_URL
+        if not self.current_manifest.archive_url and not supplemental_files:
             QMessageBox.information(
                 self, "Проверка целостности",
-                "Для этой игры в манифесте не задан ZIP-архив."
+                "Не заданы ссылки на архив или отдельные файлы для проверки."
             )
             return
         self.integrity_progress = QProgressDialog(
@@ -1154,11 +1166,58 @@ class Launcher(DragMixin, QMainWindow):
         self.integrity_progress.show()
 
         self.integrity_worker = IntegrityCheckWorker(
-            self.current_manifest.archive_url, self.state.game_path, self)
+            self.current_manifest.archive_url, self.state.game_path,
+            supplemental_files=supplemental_files, parent=self)
         self.integrity_worker.progress.connect(self.integrity_progress.setValue)
         self.integrity_worker.completed.connect(self._on_integrity_check_done)
         self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
         self.integrity_worker.start()
+
+    def _start_single_game_update_check(self):
+        """Автоматически сравнивает локальные файлы с опубликованными хешами."""
+        if not SINGLE_GAME_MODE or self.integrity_worker is not None:
+            return
+        supplemental_files = {}
+        if SINGLE_GAME_PCK_URL:
+            supplemental_files[SINGLE_GAME_PCK_NAME] = SINGLE_GAME_PCK_URL
+        if SINGLE_GAME_EXECUTABLE_URL:
+            supplemental_files[SINGLE_GAME_EXECUTABLE] = SINGLE_GAME_EXECUTABLE_URL
+        if not self.current_manifest or (
+            not self.current_manifest.archive_url and not supplemental_files
+        ):
+            log.warning("Для режима одной игры не настроены источники проверки хешей")
+            self._single_game_check_finished = True
+            return
+        self.integrity_worker = IntegrityCheckWorker(
+            self.current_manifest.archive_url, self.state.game_path,
+            supplemental_files=supplemental_files, parent=self)
+        self.integrity_worker.progress.connect(
+            lambda value: log.debug("Проверка обновления: %s%%", value)
+        )
+        self.integrity_worker.completed.connect(
+            self._on_single_game_update_check_done
+        )
+        self.integrity_worker.failed.connect(
+            self._on_single_game_update_check_failed
+        )
+        self.integrity_worker.finished.connect(self.integrity_worker.deleteLater)
+        self.integrity_worker.start()
+
+    def _on_single_game_update_check_done(self, files_match, message):
+        self.integrity_worker = None
+        self._single_game_check_finished = True
+        self._single_game_update_available = not files_match
+        if not files_match:
+            log.info("Обнаружено обновление игры: %s", message)
+        else:
+            log.info("Файлы игры актуальны (SHA-256 совпадает)")
+        self._update_catalog_buttons()
+
+    def _on_single_game_update_check_failed(self, error):
+        self.integrity_worker = None
+        self._single_game_check_finished = True
+        log.warning("Не удалось проверить обновление игры: %s", error)
+        self._update_catalog_buttons()
 
     def _on_integrity_check_done(self, success, message):
         self.integrity_worker = None
@@ -1212,12 +1271,16 @@ class Launcher(DragMixin, QMainWindow):
         self.archive_worker.start()
 
     def _on_catalog_install_done(self):
-        try:
-            os.makedirs(self.archive_install_path, exist_ok=True)
-            with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
-                stream.write(self.archive_install_game.version)
-        except OSError as error:
-            log.error("Не удалось сохранить версию игры: %s", error)
+        if not SINGLE_GAME_MODE:
+            try:
+                os.makedirs(self.archive_install_path, exist_ok=True)
+                with open(os.path.join(self.archive_install_path, ".launcher-version"), "w", encoding="utf-8") as stream:
+                    stream.write(self.archive_install_game.version)
+            except OSError as error:
+                log.error("Не удалось сохранить версию игры: %s", error)
+        else:
+            self._single_game_update_available = False
+            self._single_game_check_finished = True
         self.archive_worker = None
         self.archive_install_game = None
         self.archive_install_path = None
