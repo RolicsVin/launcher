@@ -98,10 +98,10 @@ A failed operation preserves the previous installation when possible. A version 
 
 ### Inno Setup and ZIP installation
 
-If a per-game manifest provides `installer_url`, the launcher downloads that installer first. The `archive_url` ZIP is retained as a fallback source and is used when no installer URL is configured.
+If a per-game manifest provides `installer_url`, the launcher downloads that installer first. The `archive_url` ZIP is the fallback and is selected when no installer URL is configured; a failed installer is reported rather than silently switching to ZIP.
 
 `installation_mode` controls the Inno Setup path:
-- `silent` — run Inno Setup unattended with `/VERYSILENT`, `/SUPPRESSMSGBOXES`, `/NORESTART`, `/SP-`, and the launcher's staging directory passed as `/DIR`.
+- `silent` — run Inno Setup unattended with `/VERYSILENT`, `/SUPPRESSMSGBOXES`, `/NORESTART`, `/SP-`, and the final game directory passed as `/DIR`.
 - `extract` — unpack the Inno Setup payload without running setup scripts. This mode requires `innoextract.exe` beside the launcher or available in `PATH`.
 
 Example:
@@ -122,7 +122,7 @@ Example:
 
 Use `installation_mode: "extract"` to unpack instead of running setup. If `installer_url` is absent, the ZIP archive is used. Extraction mode does not execute Inno Setup scripts, registry changes, or prerequisite installers; use `silent` when those actions are required.
 
-Both package types are downloaded into a temporary staging directory before the installed game directory is replaced. A failed operation leaves the previous game directory intact when possible.
+Installer and ZIP downloads are staged temporarily. Silent setup runs in the final target directory after the previous game directory is backed up; extraction and ZIP payloads are prepared in staging before the directory swap. A failed operation restores the previous game directory when possible.
 
 ### Game news
 
