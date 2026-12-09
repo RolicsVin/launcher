@@ -84,6 +84,9 @@ DWMWCP_ROUND = 2
 GLASS_TINT = QColor(100, 80, 80)
 GLASS_BORDER = QColor(100, 100, 100, 100)
 
+# Цвет левой панели лаунчера: #RRGGBB или #AARRGGBB (с альфа-каналом).
+SIDEBAR_COLOR = "#000000"
+
 FLAT_BUTTON_STYLE = """
     QPushButton {
         background-color: rgba(60, 60, 60, 40);
