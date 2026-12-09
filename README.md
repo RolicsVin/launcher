@@ -90,9 +90,11 @@ sharing URL does not expose a file extension. Video backgrounds require the
 `PyQt6-Multimedia` package.
 
 Each game is installed separately under `%LOCALAPPDATA%\\TeamLauncher\\games\\<game-id>`.
-The ZIP archive is downloaded to a temporary directory, checked against path traversal, extracted,
-and then swapped into place. A failed installation preserves the previous installation when possible.
-A version marker (`.launcher-version`) is maintained per game.
+The configured installer or ZIP package is downloaded to a temporary directory when applicable.
+ZIP and Inno Setup extraction prepare files before replacing the game directory; silent Inno Setup
+runs against the final target directory so its uninstall metadata records the correct location.
+A failed operation preserves the previous installation when possible. A version marker
+(`.launcher-version`) is maintained per game.
 
 ### Inno Setup and ZIP installation
 
@@ -153,5 +155,7 @@ preview images are stored in the launcher's media cache.
 
 Supported master manifest fields: `games` (array of objects with `id`, `name`, and
 `manifest_url` / `manifest` / `url`). Supported game manifest fields: `id`, `name`,
-`version`, `archive_url` / `archive` / `download_url`, `executable`,
+`version`, optional `installer_url` / `installer` / `setup_url`,
+optional `installation_mode` (`silent` or `extract`), optional
+`archive_url` / `archive` / `download_url` / `zip_url`, `executable`,
 `icon_url` / `icon`, `background_url`, `background_image_url`, `background_video_url`, `background`, and optional `news_url`.
