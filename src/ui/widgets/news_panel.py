@@ -1,5 +1,5 @@
 """Matte news panel displayed over the selected game's background."""
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPoint, QAbstractAnimation, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -25,17 +25,24 @@ class SlidingImageViewer(QWidget):
         self._active = 0
         self._has_image = False
         self._animation_group = None
+        self._placeholder = QLabel("Изображений пока нет", self)
+        self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._placeholder.setStyleSheet("color: rgba(255,255,255,150); background: transparent; border: none;")
 
     def set_image(self, pixmap, direction=1):
         if pixmap.isNull():
             return
         if not self._has_image:
             self._labels[self._active].setPixmap(self._scaled(pixmap))
+            self._labels[self._active].setGeometry(self.rect())
+            self._labels[self._active].show()
+            self._placeholder.hide()
             self._has_image = True
             return
         if self._animation_group is not None:
-            if self._animation_group.state() == self._animation_group.State.Running:
+            if self._animation_group.state() == QAbstractAnimation.State.Running:
                 return
+        self._placeholder.hide()
 
         width = max(1, self.width())
         height = max(1, self.height())
@@ -56,7 +63,7 @@ class SlidingImageViewer(QWidget):
             animation = QPropertyAnimation(label, b"pos", group)
             animation.setDuration(360)
             animation.setStartValue(label.pos())
-            animation.setEndValue(label.pos().__class__(end_x, 0))
+            animation.setEndValue(QPoint(end_x, 0))
             animation.setEasingCurve(QEasingCurve.Type.OutCubic)
             group.addAnimation(animation)
 
@@ -82,6 +89,7 @@ class SlidingImageViewer(QWidget):
         super().resizeEvent(event)
         for label in self._labels:
             label.setGeometry(self.rect())
+        self._placeholder.setGeometry(self.rect())
 
 
 class NewsPanel(MattePanel):
@@ -204,7 +212,8 @@ class NewsPanel(MattePanel):
         else:
             self._image_index = -1
             self._current_pixmap = QPixmap()
-            self.image_label.update()
+            self.image_label._placeholder.setText("Для новостей нет изображений")
+            self.image_label._placeholder.show()
         self._update_navigation()
 
     def _activate_news(self, item):
@@ -221,10 +230,18 @@ class NewsPanel(MattePanel):
     def _step_image(self, offset):
         if not self._image_entries:
             return
-        self._show_image((self._image_index + offset) % len(self._image_entries))
+        self._show_image(
+            (self._image_index + offset) % len(self._image_entries),
+            direction=1 if offset > 0 else -1,
+        )
 
-    def _show_image(self, index):
+    def _show_image(self, index, direction=None):
         if not self._image_entries:
+            return
+        if (
+            self.image_viewer._animation_group is not None
+            and self.image_viewer._animation_group.state() == QAbstractAnimation.State.Running
+        ):
             return
         previous_index = self._image_index
         self._image_index = index % len(self._image_entries)
@@ -239,10 +256,8 @@ class NewsPanel(MattePanel):
         if next_pixmap.cacheKey() == self._current_pixmap.cacheKey():
             return
 
-        direction = 1 if index > self._previous_image_index else -1
-        # При циклическом переходе через границу сохраняем направление кнопки.
-        if abs(index - self._previous_image_index) > 1:
-            direction = 1 if index == 0 else -1
+        if direction is None:
+            direction = 1 if self._image_index > previous_index else -1
         self._current_pixmap = next_pixmap
         self.image_viewer.set_image(next_pixmap, direction)
 
