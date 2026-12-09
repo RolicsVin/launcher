@@ -246,12 +246,15 @@ class Launcher(DragMixin, QMainWindow):
         # "настройки", "свернуть", "закрыть"
         bold_font = QFont("arial", 15)
         bold_font.setBold(True)
-        for text, icon, x, handler in (
-                ("", "settings.png", 1270, self.open_settings),
-                ("-", None, 1330, self.minimize_with_animation),
-                ("", "close.png", 1390, self.close)):
-            self._glass_button(text, (50, 50), (x, 35), icon, 50,
-                               bold_font, handler)
+        for text, icon, x, handler, tooltip_text in (
+                ("", "settings.png", 1270, self.open_settings, "Настройки"),
+                ("-", None, 1330, self.minimize_with_animation, "Свернуть"),
+                ("", "close.png", 1390, self.close, "Выключить")):
+            button = self._glass_button(
+                text, (50, 50), (x, 35), icon, 50, bold_font, handler
+            )
+            button.setToolTip(tooltip_text)
+            button.tooltip_position = "bottom"
 
         # Логотип в верхней части чёрной левой панели.
         sidebar_logo_pixmap = QPixmap(
@@ -436,6 +439,7 @@ class Launcher(DragMixin, QMainWindow):
             # во всплывающей подсказке, чтобы текст не перекрывал изображение.
             button = GameSwitchButton(self.game_switcher)
             button.setToolTip(entry.name)
+            button.tooltip_position = "left"
             button.setAccessibleName(entry.name)
             button.setIconSize(QSize(76, 76))
             button.setStyleSheet("""
@@ -508,6 +512,7 @@ class Launcher(DragMixin, QMainWindow):
             button = GameSwitchButton(self.overview_content, button_size=120, canvas_padding=3, hover_scale=1.5, expand_layout=True)
             button.setCheckable(False)
             button.setToolTip(entry.name)
+            button.tooltip_position = "left"
             button.setAccessibleName(entry.name)
             button.setIconSize(QSize(120, 120))
             button.setStyleSheet("""
