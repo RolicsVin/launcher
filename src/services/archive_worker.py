@@ -1,7 +1,10 @@
-"""Background ZIP download and safe extraction worker."""
+"""Background download and transactional installation worker for ZIP and Inno Setup packages."""
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import zipfile
 
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -13,10 +16,88 @@ class ArchiveInstallWorker(QThread):
     done = pyqtSignal()
     failed = pyqtSignal(str)
 
-    def __init__(self, archive_url: str, install_dir: str, parent=None):
+    def __init__(self, archive_url: str | None, install_dir: str,
+                 installer_url: str | None = None,
+                 installation_mode: str = "silent", parent=None):
         super().__init__(parent)
         self.archive_url = archive_url
+        self.installer_url = installer_url
+        self.installation_mode = installation_mode
         self.install_dir = os.path.abspath(install_dir)
+        self._process = None
+
+    @staticmethod
+    def _find_innoextract():
+        candidates = ["innoextract.exe", "innoextract"]
+        app_dirs = [os.path.dirname(sys.executable)]
+        if getattr(sys, "_MEIPASS", None):
+            app_dirs.append(sys._MEIPASS)
+        for directory in app_dirs:
+            for name in candidates:
+                path = os.path.join(directory, name)
+                if os.path.isfile(path):
+                    return path
+        for name in candidates:
+            path = shutil.which(name)
+            if path:
+                return path
+        raise RuntimeError(
+            "Для режима extract нужен innoextract.exe. "
+            "Поместите его рядом с лаунчером или добавьте в PATH."
+        )
+
+    def _run_process(self, command, progress_start=65, progress_end=99):
+        self._process = subprocess.Popen(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace"
+        )
+        progress = progress_start
+        while self._process.poll() is None:
+            if self.isInterruptionRequested():
+                self._process.terminate()
+                try:
+                    self._process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self._process.kill()
+                raise InterruptedError("Установка отменена")
+            progress = min(progress_end, progress + 1)
+            self.progress.emit(progress)
+            time.sleep(0.35)
+        stderr = self._process.stderr.read() if self._process.stderr else ""
+        code = self._process.returncode
+        self._process = None
+        if code:
+            detail = stderr.strip()[-1500:]
+            raise RuntimeError(detail or f"Внешняя программа завершилась с кодом {code}")
+
+    @staticmethod
+    def _commit_payload(payload, install_dir):
+        backup = install_dir + ".old"
+        if os.path.exists(backup):
+            shutil.rmtree(backup)
+        if os.path.exists(install_dir):
+            os.replace(install_dir, backup)
+        try:
+            os.replace(payload, install_dir)
+        except Exception:
+            if os.path.exists(backup) and not os.path.exists(install_dir):
+                os.replace(backup, install_dir)
+            raise
+        if os.path.exists(backup):
+            shutil.rmtree(backup)
+
+    def _install_zip(self, archive_path, extract_dir):
+        with zipfile.ZipFile(archive_path) as archive:
+            members = archive.infolist()
+            if not members:
+                raise RuntimeError("ZIP-архив пуст")
+            root = os.path.realpath(extract_dir)
+            for index, member in enumerate(members):
+                target = os.path.realpath(os.path.join(extract_dir, member.filename))
+                if os.path.commonpath((root, target)) != root:
+                    raise RuntimeError("Архив содержит небезопасный путь")
+                archive.extract(member, extract_dir)
+                self.progress.emit(65 + int((index + 1) / len(members) * 34))
 
     def run(self):
         staging = None
@@ -24,49 +105,62 @@ class ArchiveInstallWorker(QThread):
             parent = os.path.dirname(self.install_dir)
             os.makedirs(parent, exist_ok=True)
             staging = tempfile.mkdtemp(prefix=".launcher-install-", dir=parent)
-            archive_path = os.path.join(staging, "game.zip")
-            download_file(
-                self.archive_url, archive_path,
-                on_progress=lambda value: self.progress.emit(int(value * 65)),
-                should_stop=self.isInterruptionRequested,
-            )
-            if self.isInterruptionRequested():
-                return
-            extract_dir = os.path.join(staging, "extracted")
+            extract_dir = os.path.join(staging, "payload")
             os.makedirs(extract_dir)
-            with zipfile.ZipFile(archive_path) as archive:
-                members = archive.infolist()
-                if not members:
-                    raise RuntimeError("ZIP-архив пуст")
-                root = os.path.realpath(extract_dir)
-                for index, member in enumerate(members):
-                    target = os.path.realpath(os.path.join(extract_dir, member.filename))
-                    if os.path.commonpath((root, target)) != root:
-                        raise RuntimeError("Архив содержит небезопасный путь")
-                    archive.extract(member, extract_dir)
-                    self.progress.emit(65 + int((index + 1) / len(members) * 35))
+            if self.installer_url:
+                installer_path = os.path.join(staging, "setup.exe")
+                download_file(
+                    self.installer_url, installer_path,
+                    on_progress=lambda value: self.progress.emit(int(value * 65)),
+                    should_stop=self.isInterruptionRequested,
+                )
+                if self.isInterruptionRequested():
+                    return
+                if self.installation_mode == "extract":
+                    extractor = self._find_innoextract()
+                    self._run_process([
+                        extractor, "--quiet", "--output-dir", extract_dir, installer_path
+                    ])
+                elif self.installation_mode == "silent":
+                    self._run_process([
+                        installer_path, "/VERYSILENT", "/SUPPRESSMSGBOXES",
+                        "/NORESTART", "/SP-", f"/DIR={extract_dir}"
+                    ])
+                else:
+                    raise RuntimeError(
+                        f"Неподдерживаемый режим установки: {self.installation_mode}"
+                    )
+            elif self.archive_url:
+                archive_path = os.path.join(staging, "game.zip")
+                download_file(
+                    self.archive_url, archive_path,
+                    on_progress=lambda value: self.progress.emit(int(value * 65)),
+                    should_stop=self.isInterruptionRequested,
+                )
+                if self.isInterruptionRequested():
+                    return
+                self._install_zip(archive_path, extract_dir)
+            else:
+                raise RuntimeError(
+                    "В манифесте отсутствуют ссылки на установщик и ZIP-архив"
+                )
             if self.isInterruptionRequested():
                 return
-            payload = extract_dir
             children = os.listdir(extract_dir)
+            if not children:
+                raise RuntimeError("Установщик не создал файлы игры")
+            payload = extract_dir
             if len(children) == 1 and os.path.isdir(os.path.join(extract_dir, children[0])):
                 payload = os.path.join(extract_dir, children[0])
-            backup = self.install_dir + ".old"
-            if os.path.exists(backup):
-                shutil.rmtree(backup)
-            if os.path.exists(self.install_dir):
-                os.replace(self.install_dir, backup)
-            try:
-                os.replace(payload, self.install_dir)
-            except Exception:
-                if os.path.exists(backup) and not os.path.exists(self.install_dir):
-                    os.replace(backup, self.install_dir)
-                raise
-            if os.path.exists(backup):
-                shutil.rmtree(backup)
+            self._commit_payload(payload, self.install_dir)
+            self.progress.emit(100)
             self.done.emit()
+        except InterruptedError:
+            pass
         except Exception as exc:
             self.failed.emit(str(exc))
         finally:
+            if self._process is not None and self._process.poll() is None:
+                self._process.terminate()
             if staging and os.path.exists(staging):
                 shutil.rmtree(staging, ignore_errors=True)
