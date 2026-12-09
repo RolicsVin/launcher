@@ -1,7 +1,7 @@
 """Main launcher window and UI event orchestration."""
 import ctypes, logging, os
 from PyQt6.QtCore import QEasingCurve, QEvent, QParallelAnimationGroup, QPropertyAnimation, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtGui import QAction, QActionGroup, QColor, QCursor, QDesktopServices, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PyQt6.QtWidgets import QApplication, QCheckBox, QFileDialog, QGraphicsBlurEffect, QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QGraphicsPixmapItem, QGraphicsScene, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressDialog, QPushButton, QScrollArea, QVBoxLayout, QWidget, QWidgetAction
 try:
     from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -45,6 +45,7 @@ class Launcher(DragMixin, QMainWindow):
         self.game_service = GameService()
         self.settings_repository = SettingsRepository(SETTINGS_PATH)
         self.last_game_id = None
+        self.game_engine_overrides = {}
         self.settings_window = None
         self.ui_font = QFont("Arial", 15)
 
@@ -1073,6 +1074,25 @@ class Launcher(DragMixin, QMainWindow):
         self.update_game_action.setVisible(False)
         self.game_options_menu.addAction(self.update_game_action)
 
+        self.engine_menu = self.game_options_menu.addMenu("Движок запуска")
+        self.engine_action_group = QActionGroup(self)
+        self.engine_action_group.setExclusive(True)
+        self.engine_actions = {}
+        for engine_key, engine_label in (
+            ("default", "По умолчанию (из манифеста)"),
+            ("forward", "Forward+"),
+            ("mobile", "Mobile"),
+            ("compatibility", "Compatibility"),
+        ):
+            action = QAction(engine_label, self)
+            action.setCheckable(True)
+            self.engine_action_group.addAction(action)
+            self.engine_menu.addAction(action)
+            self.engine_actions[engine_key] = action
+            action.triggered.connect(
+                lambda checked=False, value=engine_key: self._set_game_engine(value)
+            )
+
         shortcut_action = QAction("Создать ярлык на рабочем столе", self)
         shortcut_action.triggered.connect(self.create_desktop_shortcut)
         self.game_options_menu.addAction(shortcut_action)
@@ -1102,9 +1122,36 @@ class Launcher(DragMixin, QMainWindow):
         delete_widget_action.setDefaultWidget(delete_button)
         self.game_options_menu.addAction(delete_widget_action)
 
+    def _effective_game_engine(self):
+        if self.current_manifest is None:
+            return "forward"
+        return self.game_engine_overrides.get(
+            self.current_manifest.id, self.current_manifest.engine
+        )
+
+    def _refresh_game_engine_menu(self):
+        if self.current_manifest is None:
+            return
+        override = self.game_engine_overrides.get(self.current_manifest.id)
+        selected_key = override or "default"
+        for key, action in self.engine_actions.items():
+            action.setChecked(key == selected_key)
+
+    def _set_game_engine(self, engine_key):
+        if self.current_manifest is None:
+            return
+        game_id = self.current_manifest.id
+        if engine_key == "default":
+            self.game_engine_overrides.pop(game_id, None)
+        else:
+            self.game_engine_overrides[game_id] = engine_key
+        self._refresh_game_engine_menu()
+        self.save_settings()
+
     def open_game_options(self):
         if self.current_manifest is None:
             return
+        self._refresh_game_engine_menu()
         menu_size = self.game_options_menu.sizeHint()
         menu_pos = self.options_button.mapToGlobal(
             QPoint(self.options_button.width(), 0))
@@ -1425,7 +1472,7 @@ class Launcher(DragMixin, QMainWindow):
         executable = os.path.join(
             self.state.game_path, self.current_manifest.executable)
         try:
-            self.game_service.launch(executable)
+            self.game_service.launch(executable, self._effective_game_engine())
         except OSError as error:
             log.error("Не удалось запустить игру: %s", error)
             return
@@ -1450,6 +1497,7 @@ class Launcher(DragMixin, QMainWindow):
             "game_path": self.state.game_path,
             "close_on_play": self.state.close_on_play,
             "last_game_id": self.last_game_id,
+            "game_engine_overrides": self.game_engine_overrides,
         })
 
     def load_settings(self):
@@ -1462,6 +1510,13 @@ class Launcher(DragMixin, QMainWindow):
         self.state.game_path = data.get("game_path", self.state.game_path)
         self.state.close_on_play = bool(data.get("close_on_play", False))
         self.last_game_id = data.get("last_game_id")
+        stored_engines = data.get("game_engine_overrides", {})
+        if isinstance(stored_engines, dict):
+            valid_engines = {"forward", "mobile", "compatibility"}
+            self.game_engine_overrides = {
+                str(game_id): engine for game_id, engine in stored_engines.items()
+                if engine in valid_engines
+            }
 
     def open_settings(self):
         if self.settings_window is None:
