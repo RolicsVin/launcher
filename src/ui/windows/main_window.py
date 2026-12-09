@@ -588,7 +588,7 @@ class Launcher(DragMixin, QMainWindow):
         for button in buttons:
             animation = QPropertyAnimation(button, b"visualOpacity", group)
             animation.setDuration(260)
-            animation.setStartValue(button.visualOpacity())
+            animation.setStartValue(button.visualOpacity)
             animation.setEndValue(target_opacity)
             animation.setEasingCurve(
                 QEasingCurve.Type.OutCubic if visible
