@@ -229,11 +229,12 @@ class GameSwitchButton(QPushButton):
     # Дополнительный запас нужен для обводки с учётом hover-масштабирования.
     CANVAS_PADDING = 8
 
-    def __init__(self, parent=None, button_size=None, canvas_padding=None, hover_scale=1.075):
+    def __init__(self, parent=None, button_size=None, canvas_padding=None, hover_scale=1.075, expand_layout=False):
         super().__init__(parent)
         self.BUTTON_SIZE = int(button_size or type(self).BUTTON_SIZE)
         self.CANVAS_PADDING = int(type(self).CANVAS_PADDING if canvas_padding is None else canvas_padding)
         self.HOVER_SCALE = max(1.0, float(hover_scale))
+        self.EXPAND_LAYOUT = bool(expand_layout)
         self._base_padding = self.CANVAS_PADDING
         self._max_padding = math.ceil(
             self.BUTTON_SIZE * (self.HOVER_SCALE - 1.0) / 2 + 3
@@ -259,15 +260,17 @@ class GameSwitchButton(QPushButton):
 
     def _set_visual_progress(self, value):
         self._visual_progress = float(value)
-        # Расширяем геометрию вместе с масштабом. Layout автоматически
-        # раздвигает соседние карточки только во время увеличения.
-        padding = round(
-            self._base_padding
-            + (self._max_padding - self._base_padding) * self._visual_progress
-        )
-        target_size = self.BUTTON_SIZE + padding * 2
-        if self.width() != target_size or self.height() != target_size:
-            self.setFixedSize(target_size, target_size)
+        # Для обычной панели размер виджета остаётся постоянным:
+        # визуальное увеличение не сдвигает соседние кнопки.
+        # Карточки обзора могут расширять занимаемое место в layout.
+        if self.EXPAND_LAYOUT:
+            padding = round(
+                self._base_padding
+                + (self._max_padding - self._base_padding) * self._visual_progress
+            )
+            target_size = self.BUTTON_SIZE + padding * 2
+            if self.width() != target_size or self.height() != target_size:
+                self.setFixedSize(target_size, target_size)
         self.update()
 
     def _update_visual_state(self, *_):
