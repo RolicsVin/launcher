@@ -2,11 +2,7 @@
 from PyQt6.QtCore import QEvent, QPoint, QRectF, Qt, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QHelpEvent
 from PyQt6.QtWidgets import (
-    QApplication,
-    QGraphicsDropShadowEffect,
-    QLabel,
-    QVBoxLayout,
-    QWidget,
+    QApplication, QGraphicsDropShadowEffect, QLabel, QVBoxLayout, QWidget,
 )
 
 
@@ -27,6 +23,7 @@ class TooltipBubble(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.arrow_at_top = False
 
         self.label = QLabel(self)
         self.label.setWordWrap(True)
@@ -37,14 +34,12 @@ class TooltipBubble(QWidget):
         )
         self.label.setMaximumWidth(self.MAX_TEXT_WIDTH)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(
-            self.HORIZONTAL_PADDING,
-            self.VERTICAL_PADDING,
-            self.HORIZONTAL_PADDING,
-            self.VERTICAL_PADDING + self.ARROW_HEIGHT,
+        self.layout = QVBoxLayout(self)
+        self.layout.setContentsMargins(
+            self.HORIZONTAL_PADDING, self.VERTICAL_PADDING,
+            self.HORIZONTAL_PADDING, self.VERTICAL_PADDING + self.ARROW_HEIGHT,
         )
-        layout.addWidget(self.label)
+        self.layout.addWidget(self.label)
 
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(18)
@@ -52,27 +47,43 @@ class TooltipBubble(QWidget):
         shadow.setColor(QColor(0, 0, 0, 75))
         self.setGraphicsEffect(shadow)
 
-        self.opacity_effect = None
-        self.fade_animation = None
-
     def set_text(self, text):
         self.label.setText(text)
         self.label.adjustSize()
         self.adjustSize()
 
+    def set_arrow_at_top(self, enabled):
+        self.arrow_at_top = bool(enabled)
+        bottom = self.VERTICAL_PADDING + (0 if enabled else self.ARROW_HEIGHT)
+        top = self.VERTICAL_PADDING + (self.ARROW_HEIGHT if enabled else 0)
+        self.layout.setContentsMargins(
+            self.HORIZONTAL_PADDING, top, self.HORIZONTAL_PADDING, bottom
+        )
+        self.adjustSize()
+        self.update()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        body = QRectF(self.rect()).adjusted(1, 1, -1, -self.ARROW_HEIGHT)
+        top_inset = self.ARROW_HEIGHT if self.arrow_at_top else 0
+        bottom_inset = 0 if self.arrow_at_top else self.ARROW_HEIGHT
+        body = QRectF(self.rect()).adjusted(
+            1, 1 + top_inset, -1, -1 - bottom_inset
+        )
         path = QPainterPath()
         path.addRoundedRect(body, 9, 9)
 
         center_x = body.center().x()
         pointer = QPainterPath()
-        pointer.moveTo(center_x - 7, body.bottom() - 1)
-        pointer.lineTo(center_x, body.bottom() + self.ARROW_HEIGHT)
-        pointer.lineTo(center_x + 7, body.bottom() - 1)
+        if self.arrow_at_top:
+            pointer.moveTo(center_x - 7, body.top() + 1)
+            pointer.lineTo(center_x, body.top() - self.ARROW_HEIGHT)
+            pointer.lineTo(center_x + 7, body.top() + 1)
+        else:
+            pointer.moveTo(center_x - 7, body.bottom() - 1)
+            pointer.lineTo(center_x, body.bottom() + self.ARROW_HEIGHT)
+            pointer.lineTo(center_x + 7, body.bottom() - 1)
         pointer.closeSubpath()
         path = path.united(pointer)
 
@@ -88,6 +99,11 @@ class CustomToolTipFilter:
     def __init__(self, application):
         self.application = application
         self.tooltip = TooltipBubble()
+        self.fade = QPropertyAnimation(self.tooltip, b"windowOpacity", self.tooltip)
+        self.fade.setDuration(120)
+        self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.fade.finished.connect(self._finish_fade)
+        self._hiding = False
         self.application.installEventFilter(self)
 
     def eventFilter(self, watched, event):
@@ -95,44 +111,45 @@ class CustomToolTipFilter:
 
         if event_type == QEvent.Type.ToolTip:
             text = watched.toolTip() if hasattr(watched, "toolTip") else ""
-            if not text:
-                self.tooltip.hide()
-                event.ignore()
-                return True
-
-            help_event = event
-            if isinstance(help_event, QHelpEvent):
-                self._show(text, help_event.globalPos(), watched)
+            if text and isinstance(event, QHelpEvent):
+                self._show(text, event.globalPos(), watched)
+            else:
+                self._fade_out()
             event.ignore()
             return True
 
         if event_type in (QEvent.Type.Leave, QEvent.Type.Hide):
             if self.tooltip.isVisible():
-                self.tooltip.hide()
+                self._fade_out()
 
         return False
 
     def _show(self, text, cursor_pos, target):
+        self.fade.stop()
+        self._hiding = False
+        self.tooltip.setWindowOpacity(0.0)
         self.tooltip.set_text(text)
-        size = self.tooltip.sizeHint()
+
         screen = QApplication.screenAt(cursor_pos) or QApplication.primaryScreen()
         available = screen.availableGeometry()
-
-        target_rect = target.rect()
-        target_top = target.mapToGlobal(target_rect.topLeft())
-        target_bottom = target.mapToGlobal(target_rect.bottomRight())
+        target_top = target.mapToGlobal(target.rect().topLeft())
+        target_bottom = target.mapToGlobal(target.rect().bottomRight())
         target_center_x = (target_top.x() + target_bottom.x()) // 2
 
+        size = self.tooltip.sizeHint()
         x = target_center_x - size.width() // 2
         x = max(available.left() + 6, min(
             x, available.right() - size.width() - 6
         ))
 
-        # Prefer placing the tooltip above the hovered control.
         y = target_top.y() - size.height() - 8
+        arrow_at_top = False
         if y < available.top() + 4:
             y = target_bottom.y() + 8
-            # The pointer remains a small visual cue toward the control.
+            arrow_at_top = True
+        self.tooltip.set_arrow_at_top(arrow_at_top)
+        size = self.tooltip.sizeHint()
+        y = target_top.y() - size.height() - 8 if not arrow_at_top else target_bottom.y() + 8
         y = max(available.top() + 4, min(
             y, available.bottom() - size.height() - 4
         ))
@@ -140,3 +157,22 @@ class CustomToolTipFilter:
         self.tooltip.move(QPoint(x, y))
         self.tooltip.show()
         self.tooltip.raise_()
+        self.fade.setStartValue(0.0)
+        self.fade.setEndValue(1.0)
+        self.fade.start()
+
+    def _fade_out(self):
+        if not self.tooltip.isVisible() or self._hiding:
+            return
+        self._hiding = True
+        self.fade.stop()
+        self.fade.setDuration(90)
+        self.fade.setStartValue(self.tooltip.windowOpacity())
+        self.fade.setEndValue(0.0)
+        self.fade.start()
+
+    def _finish_fade(self):
+        if self._hiding:
+            self.tooltip.hide()
+            self._hiding = False
+        self.fade.setDuration(120)
