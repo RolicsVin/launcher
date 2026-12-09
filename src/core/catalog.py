@@ -102,7 +102,7 @@ class GameManifest:
 class GameEntry:
     id: str
     name: str
-    manifest_url: str
+    manifest_url: str | dict[str, str]
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]):
@@ -115,4 +115,14 @@ class GameEntry:
             url = url.get("url")
         if not game_id or not name or not url:
             raise ValueError("В записи общей библиотеки обязательны id, name и manifest_url")
-        return cls(game_id, name, str(url))
+        if isinstance(url, dict):
+            url = {
+                str(key): str(value).strip()
+                for key, value in url.items()
+                if isinstance(value, str) and value.strip()
+            }
+            if not url:
+                raise ValueError("В записи игры не задана ни одна ссылка на манифест")
+        else:
+            url = str(url)
+        return cls(game_id, name, url)
