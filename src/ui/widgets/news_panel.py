@@ -225,8 +225,7 @@ class NewsPanel(MattePanel):
         else:
             self._image_index = -1
             self._current_pixmap = QPixmap()
-            self.image_label._placeholder.setText("Для новостей нет изображений")
-            self.image_label._placeholder.show()
+            self.image_viewer.clear("Для новостей нет изображений")
         self._update_navigation()
 
     def _activate_news(self, item):
