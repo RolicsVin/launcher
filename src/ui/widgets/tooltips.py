@@ -2,7 +2,7 @@
 from PyQt6.QtCore import QEvent, QObject, QPoint, QRectF, Qt, QPropertyAnimation, QEasingCurve
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QHelpEvent
 from PyQt6.QtWidgets import (
-    QApplication, QGraphicsDropShadowEffect, QLabel, QVBoxLayout, QWidget,
+    QApplication, QLabel, QVBoxLayout, QWidget,
 )
 
 
@@ -41,11 +41,6 @@ class TooltipBubble(QWidget):
         )
         self.layout.addWidget(self.label)
 
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(18)
-        shadow.setOffset(0, 4)
-        shadow.setColor(QColor(0, 0, 0, 75))
-        self.setGraphicsEffect(shadow)
 
     def set_text(self, text):
         self.label.setText(text)
@@ -87,6 +82,16 @@ class TooltipBubble(QWidget):
         pointer.closeSubpath()
         path = path.united(pointer)
 
+        # Draw the shadow inside the translucent window. QGraphicsDropShadowEffect
+        # expands the dirty region beyond the layered window and can make Windows
+        # reject UpdateLayeredWindowIndirect updates.
+        painter.save()
+        painter.translate(0, 1)
+        painter.setPen(QPen(QColor(0, 0, 0, 28), 3.0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+        painter.restore()
+
         painter.setPen(QPen(QColor(235, 235, 235), 0.7))
         painter.setBrush(QColor(255, 255, 255))
         painter.drawPath(path)
@@ -105,6 +110,7 @@ class CustomToolTipFilter(QObject):
         self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.fade.finished.connect(self._finish_fade)
         self._hiding = False
+        self._target = None
         self.application.installEventFilter(self)
 
     def eventFilter(self, watched, event):
@@ -120,7 +126,7 @@ class CustomToolTipFilter(QObject):
             return True
 
         if event_type in (QEvent.Type.Leave, QEvent.Type.Hide):
-            if self.tooltip.isVisible():
+            if watched is self._target and self.tooltip.isVisible():
                 self._fade_out()
 
         return False
@@ -128,6 +134,7 @@ class CustomToolTipFilter(QObject):
     def _show(self, text, cursor_pos, target):
         self.fade.stop()
         self._hiding = False
+        self._target = target
         self.tooltip.setWindowOpacity(0.0)
         self.tooltip.set_text(text)
 
