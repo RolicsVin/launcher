@@ -135,6 +135,24 @@ class ArchiveInstallWorker(QThread):
             staging = tempfile.mkdtemp(prefix=".launcher-install-", dir=parent)
             extract_dir = os.path.join(staging, "payload")
             os.makedirs(extract_dir)
+
+            # Сначала скачиваем дополнительные файлы: сбой сети не должен
+            # затрагивать уже установленную версию игры.
+            staged_files = []
+            for filename, url in self.supplemental_files.items():
+                safe_name = os.path.basename(filename)
+                if not safe_name or safe_name != filename:
+                    raise RuntimeError(f"Некорректное имя дополнительного файла: {filename}")
+                staged_path = os.path.join(staging, safe_name)
+                download_file(
+                    url, staged_path,
+                    on_progress=lambda value: self.progress.emit(int(value * 20)),
+                    should_stop=self.isInterruptionRequested,
+                )
+                staged_files.append((staged_path, safe_name))
+                if self.isInterruptionRequested():
+                    return
+
             if self.installer_url:
                 installer_path = os.path.join(staging, "setup.exe")
                 download_file(
@@ -172,23 +190,6 @@ class ArchiveInstallWorker(QThread):
                 )
             if self.isInterruptionRequested():
                 return
-
-            # Дополнительные файлы (например, отдельные EXE/PCK) скачиваются
-            # во временную папку и копируются в игру только после установки пакета.
-            staged_files = []
-            for filename, url in self.supplemental_files.items():
-                safe_name = os.path.basename(filename)
-                if not safe_name or safe_name != filename:
-                    raise RuntimeError(f"Некорректное имя дополнительного файла: {filename}")
-                staged_path = os.path.join(staging, safe_name)
-                download_file(
-                    url, staged_path,
-                    on_progress=lambda value: self.progress.emit(65 + int(value * 30)),
-                    should_stop=self.isInterruptionRequested,
-                )
-                staged_files.append((staged_path, safe_name))
-                if self.isInterruptionRequested():
-                    return
 
             if not installed_directly:
                 children = os.listdir(extract_dir)
