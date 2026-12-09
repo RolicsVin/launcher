@@ -1,1 +1,1 @@
-pyinstaller --noconfirm --clean --windowed --onefile --name Launcher --icon="assets\\icons\\app.ico" --add-data "assets:images" --add-data "assets:icons" --paths "src" main.py
+pyinstaller --noconfirm --clean --windowed --onefile --name Launcher --icon="assets\\icons\\app.ico" --add-data "assets:assets" --paths "src" main.py
