@@ -111,7 +111,9 @@ class GameEntry:
         game_id = str(data.get("id") or "").strip()
         name = str(data.get("name") or "").strip()
         url = data.get("manifest_url") or data.get("manifest") or data.get("url")
-        if isinstance(url, dict):
+        if isinstance(url, dict) and not any(
+            key in url for key in ("github", "github_url", "raw", "google_drive", "google", "drive")
+        ):
             url = url.get("url")
         if not game_id or not name or not url:
             raise ValueError("В записи общей библиотеки обязательны id, name и manifest_url")
